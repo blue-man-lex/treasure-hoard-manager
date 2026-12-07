@@ -292,6 +292,91 @@ class TreasureHoardModule {
         logger.debug(`  - THM Data: ${JSON.stringify(actor.getFlag?.('treasure-hoard-manager', 'data'))}`);
         logger.debug(`  - Prototype Token: ${JSON.stringify(actor.prototypeToken)}`);
         logger.info('=== END ACTOR CHECK ===');
+      },
+
+      // Безопасная очистка трупных флагов THM, утекших на базовых NPC (с отключенным actorLink)
+      cleanCorpsePrototypeFlags: async ({ dryRun = false } = {}) => {
+        if (!game.user.isGM) {
+          ui.notifications.warn('Только GM может выполнять очистку флагов прототипов.');
+          return [];
+        }
+
+        const ns = CONSTANTS.MODULE_NAME;
+        const affected = [];
+
+        for (const actor of game.actors) {
+          if (actor.type !== 'npc') continue;
+          if (actor.prototypeToken?.actorLink === true) continue;
+          if (actor.getFlag(ns, 'defaultLootActor') === true) continue;
+
+          const thmFlags = actor.flags?.[ns];
+          if (!thmFlags) continue;
+
+          const hasFullCorpse = thmFlags.isCorpse === true || thmFlags.data?.isCorpse === true;
+          const hasPartialCorpse =
+            thmFlags.corpseData !== undefined ||
+            thmFlags.excludedItemIds !== undefined ||
+            thmFlags.data?.excludedItemIds !== undefined;
+
+          if (!hasFullCorpse && !hasPartialCorpse) continue;
+
+          const unsetUpdates = {};
+          let mode = 'partial';
+
+          if (hasFullCorpse && thmFlags.data?.type !== 'shop' && thmFlags.data?.type !== 'blackmarket') {
+            mode = 'full';
+            unsetUpdates[`flags.${ns}.-=isCorpse`] = null;
+            unsetUpdates[`flags.${ns}.-=corpseData`] = null;
+            unsetUpdates[`flags.${ns}.-=${CONSTANTS.FLAGS.TYPE}`] = null;
+            unsetUpdates[`flags.${ns}.-=${CONSTANTS.FLAGS.ENABLED}`] = null;
+            unsetUpdates[`flags.${ns}.-=${CONSTANTS.FLAGS.VERSION}`] = null;
+            unsetUpdates[`flags.${ns}.-=${CONSTANTS.FLAGS.DATA}`] = null;
+            unsetUpdates[`flags.${ns}.-=${CONSTANTS.FLAGS.SETTINGS}`] = null;
+            unsetUpdates[`flags.${ns}.-=excludedItemIds`] = null;
+          } else {
+            if (thmFlags.corpseData !== undefined) {
+              unsetUpdates[`flags.${ns}.-=corpseData`] = null;
+            }
+            if (thmFlags.excludedItemIds !== undefined) {
+              unsetUpdates[`flags.${ns}.-=excludedItemIds`] = null;
+            }
+            if (thmFlags.data?.excludedItemIds !== undefined) {
+              const dataKeys = Object.keys(thmFlags.data);
+              if (dataKeys.length === 1 && dataKeys[0] === 'excludedItemIds') {
+                unsetUpdates[`flags.${ns}.-=${CONSTANTS.FLAGS.DATA}`] = null;
+              } else {
+                unsetUpdates[`flags.${ns}.${CONSTANTS.FLAGS.DATA}.-=excludedItemIds`] = null;
+              }
+            }
+          }
+
+          if (Object.keys(unsetUpdates).length === 0) continue;
+
+          if (!dryRun) {
+            await actor.update(unsetUpdates);
+          }
+
+          affected.push({ id: actor.id, name: actor.name, mode });
+        }
+
+        if (!dryRun && affected.length > 0) {
+          this.manager?.clearValidationCache?.();
+        }
+
+        console.log(`THM | cleanCorpsePrototypeFlags (dryRun=${dryRun}): ${affected.length} актёр(ов)`);
+        if (affected.length > 0) {
+          console.table(affected);
+        }
+
+        if (affected.length === 0) {
+          ui.notifications.info('THM | Загрязнённых базовых NPC-прототипов не найдено.');
+        } else if (dryRun) {
+          ui.notifications.info(`THM | Предпросмотр очистки: найдено ${affected.length} прототип(ов). Подробности в консоли (F12).`);
+        } else {
+          ui.notifications.info(`THM | Очищены трупные флаги у ${affected.length} базовых NPC-прототипов.`);
+        }
+
+        return affected;
       }
     });
 

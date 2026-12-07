@@ -22,13 +22,14 @@
   --thm-accent-green: #27ae60;
   --thm-accent-gold: #ffd700;
 
-  /* --- Редкость (Rarity Colors) --- */
-  --thm-rarity-common: #3d362d;
-  --thm-rarity-uncommon: #44bd32;
-  --thm-rarity-rare: #0097e6;
-  --thm-rarity-veryrare: #9c88ff;
-  --thm-rarity-legendary: #f1c40f;
-  --thm-rarity-artifact: #e84118;
+  /* --- Редкость (Rarity Colors - BG3 / Craft Style) --- */
+  --thm-rarity-common: #a0a0a0;
+  --thm-rarity-uncommon: #45e64a;
+  --thm-rarity-rare: #00b0f0;
+  --thm-rarity-veryrare: #d02090;
+  --thm-rarity-legendary: #ffbf00;
+  --thm-rarity-artifact: #ff4500;
+  --thm-rarity-varies: #c9aa71;
 
   --thm-shadow-main: 0 10px 40px rgba(0, 0, 0, 0.95);
   --thm-font-main: "Signika", sans-serif;
@@ -99,7 +100,7 @@
   height: 64px !important;
   min-width: 64px !important;
   background: rgba(0, 0, 0, 0.5) !important;
-  border: 1px solid var(--thm-rarity-common) !important;
+  border: 1px solid rgba(160, 160, 160, 0.45) !important;
   border-radius: 4px !important;
   padding: 0 !important;
   margin: 1px !important;
@@ -112,11 +113,21 @@
   overflow: hidden !important;
 }
 
-.thm-item-slot:hover {
+.thm-premium-window .thm-item-slot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: inherit;
+  transition: box-shadow 0.15s ease;
+}
+
+.thm-premium-window .thm-item-slot:hover {
   transform: scale(1.05) !important;
   z-index: 10 !important;
-  border-color: #fff !important;
-  box-shadow: 0 0 15px rgba(255, 255, 255, 0.2) !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.25) !important;
 }
 
 .thm-item-icon {
@@ -141,26 +152,94 @@
   font-weight: bold !important;
 }
 
-/* Редкость через рамку (Single Border System) */
-.rarity-uncommon.thm-item-slot {
+/* Редкость через рамку + внутреннее свечение (BG3 / D&D 5e Full Tiers) */
+.thm-premium-window .thm-item-slot.rarity-common {
+  border: 1px solid rgba(160, 160, 160, 0.45) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-common::after {
+  box-shadow: inset 0 0 8px rgba(160, 160, 160, 0.12);
+}
+.thm-premium-window .thm-item-slot.rarity-common:hover {
+  border-color: #ffffff !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.25) !important;
+}
+
+.thm-premium-window .thm-item-slot.rarity-uncommon {
+  border: 2px solid var(--thm-rarity-uncommon) !important;
+  box-shadow: 0 0 8px rgba(69, 230, 74, 0.28) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-uncommon::after {
+  box-shadow: inset 0 0 12px rgba(69, 230, 74, 0.28);
+}
+.thm-premium-window .thm-item-slot.rarity-uncommon:hover {
   border-color: var(--thm-rarity-uncommon) !important;
+  box-shadow: 0 0 14px rgba(69, 230, 74, 0.55) !important;
 }
 
-.rarity-rare.thm-item-slot {
+.thm-premium-window .thm-item-slot.rarity-rare {
+  border: 2px solid var(--thm-rarity-rare) !important;
+  box-shadow: 0 0 8px rgba(0, 176, 240, 0.32) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-rare::after {
+  box-shadow: inset 0 0 12px rgba(0, 176, 240, 0.3);
+}
+.thm-premium-window .thm-item-slot.rarity-rare:hover {
   border-color: var(--thm-rarity-rare) !important;
+  box-shadow: 0 0 14px rgba(0, 176, 240, 0.6) !important;
 }
 
-.rarity-veryrare.thm-item-slot {
+.thm-premium-window .thm-item-slot.rarity-veryrare,
+.thm-premium-window .thm-item-slot.rarity-veryRare,
+.thm-premium-window .thm-item-slot.rarity-very-rare {
+  border: 2px solid var(--thm-rarity-veryrare) !important;
+  box-shadow: 0 0 10px rgba(208, 32, 144, 0.35) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-veryrare::after,
+.thm-premium-window .thm-item-slot.rarity-veryRare::after,
+.thm-premium-window .thm-item-slot.rarity-very-rare::after {
+  box-shadow: inset 0 0 14px rgba(208, 32, 144, 0.32);
+}
+.thm-premium-window .thm-item-slot.rarity-veryrare:hover,
+.thm-premium-window .thm-item-slot.rarity-veryRare:hover,
+.thm-premium-window .thm-item-slot.rarity-very-rare:hover {
   border-color: var(--thm-rarity-veryrare) !important;
+  box-shadow: 0 0 16px rgba(208, 32, 144, 0.65) !important;
 }
 
-.rarity-legendary.thm-item-slot {
+.thm-premium-window .thm-item-slot.rarity-legendary {
+  border: 2px solid var(--thm-rarity-legendary) !important;
+  box-shadow: 0 0 12px rgba(255, 191, 0, 0.42) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-legendary::after {
+  box-shadow: inset 0 0 16px rgba(255, 191, 0, 0.38);
+}
+.thm-premium-window .thm-item-slot.rarity-legendary:hover {
   border-color: var(--thm-rarity-legendary) !important;
-  box-shadow: inset 0 0 10px rgba(241, 196, 15, 0.3) !important;
+  box-shadow: 0 0 18px rgba(255, 191, 0, 0.72) !important;
 }
 
-.rarity-artifact.thm-item-slot {
+.thm-premium-window .thm-item-slot.rarity-artifact {
+  border: 2px solid var(--thm-rarity-artifact) !important;
+  box-shadow: 0 0 12px rgba(255, 69, 0, 0.45) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-artifact::after {
+  box-shadow: inset 0 0 18px rgba(255, 69, 0, 0.42);
+}
+.thm-premium-window .thm-item-slot.rarity-artifact:hover {
   border-color: var(--thm-rarity-artifact) !important;
+  box-shadow: 0 0 18px rgba(255, 69, 0, 0.75) !important;
+}
+
+.thm-premium-window .thm-item-slot.rarity-varies {
+  border: 2px solid var(--thm-rarity-varies) !important;
+  box-shadow: 0 0 10px rgba(201, 170, 113, 0.35) !important;
+}
+.thm-premium-window .thm-item-slot.rarity-varies::after {
+  box-shadow: inset 0 0 14px rgba(201, 170, 113, 0.3);
+}
+.thm-premium-window .thm-item-slot.rarity-varies:hover {
+  border-color: var(--thm-rarity-varies) !important;
+  box-shadow: 0 0 16px rgba(201, 170, 113, 0.65) !important;
 }
 
 /* Совместимость с thm-rarity-bg (делаем его невидимым, чтобы не мешал) */

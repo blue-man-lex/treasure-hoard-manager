@@ -19,26 +19,26 @@ export class UIManager {
    */
   async showConfig(actor) {
     console.log('THM Debug | showConfig called with actor:', actor);
-    
-    const existingWindow = this.activeWindows.get(actor.id);
-    
+    const windowKey = actor.uuid || actor.id;
+    const existingWindow = this.activeWindows.get(windowKey);
+
     if (existingWindow) {
       existingWindow.render(true);
       return;
     }
-    
+
     const configWindow = new TreasureHoardConfig(actor, {
       height: 700,
       width: 600
     });
-    
-    this.activeWindows.set(actor.id, configWindow);
-    
+
+    this.activeWindows.set(windowKey, configWindow);
+
     configWindow.render(true);
-    
+
     // Очистка после закрытия - ПРАВИЛЬНЫЙ ОБРАБОТЧИК ДЛЯ FORMAPPLICATION
     configWindow.options.close = () => {
-      this.activeWindows.delete(actor.id);
+      this.activeWindows.delete(windowKey);
     };
   }
 
@@ -53,10 +53,10 @@ export class UIManager {
     // Динамический импорт класса
     const { ShopInterface } = await import('./shop-interface.js');
     
-    // Ищем УЖЕ ОТКРЫТОЕ окно магазина
-    const existing = Object.values(ui.windows).find(w => 
-      (w instanceof ShopInterface || w.constructor.name === 'ShopInterface') && 
-      w.actor?.id === actor.id
+    // Ищем УЖЕ ОТКРЫТОЕ окно магазина (строго по UUID, чтобы различать несвязанные токены)
+    const existing = Object.values(ui.windows).find(w =>
+      (w instanceof ShopInterface || w.constructor.name === 'ShopInterface') &&
+      ((w.actor?.uuid && actor.uuid) ? w.actor.uuid === actor.uuid : w.actor?.id === actor.id)
     );
     
     // Если окно уже есть - выводим на передний план
@@ -84,10 +84,10 @@ export class UIManager {
     // Динамический импорт класса
     const { ContainerInterface } = await import('./container-interface.js');
     
-    // Ищем УЖЕ ОТКРЫТОЕ окно для этого актера
-    const existing = Object.values(ui.windows).find(w => 
-      (w instanceof ContainerInterface || w.constructor.name === 'ContainerInterface') && 
-      w.actor?.id === actor.id
+    // Ищем УЖЕ ОТКРЫТОЕ окно для этого актера (строго по UUID, чтобы различать несвязанные токены)
+    const existing = Object.values(ui.windows).find(w =>
+      (w instanceof ContainerInterface || w.constructor.name === 'ContainerInterface') &&
+      ((w.actor?.uuid && actor.uuid) ? w.actor.uuid === actor.uuid : w.actor?.id === actor.id)
     );
     
     // Если окно уже есть - выводим на передний план
@@ -144,10 +144,10 @@ export class UIManager {
     // Динамический импорт класса
     const { BlackMarketInterface } = await import('./blackmarket-interface.js');
     
-    // Ищем УЖЕ ОТКРЫТОЕ окно Чёрного рынка (правильная проверка через ui.windows)
-    const existing = Object.values(ui.windows).find(w => 
-      (w instanceof BlackMarketInterface || w.constructor.name === 'BlackMarketInterface') && 
-      w.actor?.id === actor.id
+    // Ищем УЖЕ ОТКРЫТОЕ окно Чёрного рынка (строго по UUID)
+    const existing = Object.values(ui.windows).find(w =>
+      (w instanceof BlackMarketInterface || w.constructor.name === 'BlackMarketInterface') &&
+      ((w.actor?.uuid && actor.uuid) ? w.actor.uuid === actor.uuid : w.actor?.id === actor.id)
     );
     
     // Если окно уже есть - выводим на передний план
@@ -175,10 +175,10 @@ export class UIManager {
     // Динамический импорт класса
     const { ContainerInterface } = await import('./container-interface.js');
     
-    // Ищем УЖЕ ОТКРЫТОЕ окно для этого актера (используем проверку имени конструктора для надежности)
-    const existing = Object.values(ui.windows).find(w => 
-      (w instanceof ContainerInterface || w.constructor.name === 'ContainerInterface') && 
-      w.actor?.id === actor.id
+    // Ищем УЖЕ ОТКРЫТОЕ окно для этого актера (строго по UUID, чтобы различать несвязанные токены)
+    const existing = Object.values(ui.windows).find(w =>
+      (w instanceof ContainerInterface || w.constructor.name === 'ContainerInterface') &&
+      ((w.actor?.uuid && actor.uuid) ? w.actor.uuid === actor.uuid : w.actor?.id === actor.id)
     );
     
     // Если окно уже есть - просто выводим его на передний план и обновляем
@@ -450,9 +450,11 @@ export class UIManager {
    * Обновление интерфейса хранилища
    */
   refreshHoardInterface(actor) {
-    // Обновление всех открытых окон для этого актера
+    if (!actor) return;
+    const targetKey = actor.uuid || actor.id;
+    // Обновление всех открытых окон для этого актера/токена
     this.activeWindows.forEach((window, key) => {
-      if (key.includes(actor.id)) {
+      if (key === targetKey || key.includes(targetKey)) {
         window.render();
       }
     });
@@ -602,11 +604,14 @@ export class UIManager {
   /**
    * Обновление всех открытых интерфейсов для актера
    */
-  refreshActorInterfaces(actorId) {
+  refreshActorInterfaces(actorIdOrUuid) {
     // Находим все открытые окна приложений
     const windows = Object.values(ui.windows);
-    const actorWindows = windows.filter(window => 
-      window.actor && window.actor.id === actorId
+    const actorWindows = windows.filter(window =>
+      window.actor && (
+        window.actor.uuid === actorIdOrUuid ||
+        (!window.actor.isToken && window.actor.id === actorIdOrUuid)
+      )
     );
     
     // Обновляем каждое окно

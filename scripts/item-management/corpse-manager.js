@@ -52,6 +52,8 @@ export class CorpseManager {
   async handleActorUpdate(actor) {
     if (!this.isEnabled()) return;
     if (!actor || actor.type !== 'npc') return;
+    // Не конвертируем базовый шаблон NPC (с отключённым actorLink) в труп
+    if (!actor.isToken && !actor.prototypeToken?.actorLink) return;
 
     // Защита от повторной обработки в том же тике
     if (this.processedActors.has(actor.uuid)) return;
@@ -71,6 +73,27 @@ export class CorpseManager {
   }
 
   /**
+   * Получение строго целевых TokenDocument для актера (без затрагивания несвязанных копий)
+   * @param {Actor} actor
+   * @returns {TokenDocument[]}
+   */
+  _getTargetTokenDocuments(actor) {
+    if (!actor) return [];
+    if (actor.isToken) {
+      return actor.token ? [actor.token] : [];
+    }
+    if (!actor.prototypeToken?.actorLink) {
+      return [];
+    }
+    if (typeof actor.getActiveTokens === 'function') {
+      return actor.getActiveTokens(true, true) || [];
+    }
+    return (canvas.tokens?.placeables || [])
+      .filter(t => t.document?.actorLink && t.document?.actorId === actor.id)
+      .map(t => t.document);
+  }
+
+  /**
    * Конвертация актера в труп (основной метод)
    * @param {Actor} actor
    */
@@ -87,58 +110,7 @@ export class CorpseManager {
       return;
     }
 
-    // Устанавливаем флаги
-    await actor.setFlag(CONSTANTS.MODULE_NAME, 'isCorpse', true);
-    await actor.setFlag(CONSTANTS.MODULE_NAME, 'corpseData', {
-      diedAt: new Date().toISOString(),
-      convertedBy: game.user.id,
-      originalType: actor.type,
-      wasLooted: false,
-      lootedBy: []
-    });
-
-    // Конвертируем в контейнер THM
-    await actor.setFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.ENABLED, true);
-    await actor.setFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.VERSION, CONSTANTS.VERSION);
-    
-    // Устанавливаем флаг DATA с типом CONTAINER
-    await actor.setFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.DATA, {
-      type: CONSTANTS.PILE_TYPES.CONTAINER,
-      hoardName: `Труп: ${actor.name}`,
-      isVisibleToPlayers: true,
-      autoLoot: false,
-      lootHistory: [],
-      currentValue: 0,
-      enabled: true,
-      isCorpse: true
-    });
-
-    await actor.setFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.SETTINGS, {
-      general: {
-        interactionDistance: 1, // Близкая дистанция для обыска
-        showItemCards: true,
-        deleteWhenEmpty: game.settings.get('treasure-hoard-manager', 'deleteEmptyCorpse'),
-        stackItems: true,
-        reputationModule: CONSTANTS.DEFAULTS.REPUTATION_MODULE,
-        timeModule: CONSTANTS.DEFAULTS.TIME_MODULE,
-        builtinReputation: CONSTANTS.DEFAULTS.BUILTIN_REPUTATION
-      },
-      specific: {
-        autoCollect: false,
-        visibilitySettings: {
-          gmOnly: false,
-          requiresProximity: true,
-          revealOnSearch: true
-        },
-        itemFilters: {
-          allowedTypes: [],
-          maxRarity: "legendary",
-          excludeIdentified: false
-        }
-      }
-    });
-
-    // Применяем автоматический предварительный фильтр природных атак/органов
+    // Применяем автоматический предварительный фильтр природных атак/органов до записи флагов
     const adapter = this.mainManager.systemAdapter;
     const shouldFilterNatural = THMSettings.filterNaturalWeapons;
     const defaultExcludedIds = [];
@@ -153,8 +125,63 @@ export class CorpseManager {
       }
     }
 
-    await actor.setFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds', defaultExcludedIds);
-    await actor.setFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds', defaultExcludedIds);
+    const ns = CONSTANTS.MODULE_NAME;
+    const flagUpdates = {
+      [`flags.${ns}.isCorpse`]: true,
+      [`flags.${ns}.corpseData`]: {
+        diedAt: new Date().toISOString(),
+        convertedBy: game.user.id,
+        originalType: actor.type,
+        wasLooted: false,
+        lootedBy: []
+      },
+      [`flags.${ns}.${CONSTANTS.FLAGS.TYPE}`]: CONSTANTS.PILE_TYPES.CONTAINER,
+      [`flags.${ns}.${CONSTANTS.FLAGS.ENABLED}`]: true,
+      [`flags.${ns}.${CONSTANTS.FLAGS.VERSION}`]: CONSTANTS.VERSION,
+      [`flags.${ns}.${CONSTANTS.FLAGS.DATA}`]: {
+        type: CONSTANTS.PILE_TYPES.CONTAINER,
+        hoardName: `Труп: ${actor.name}`,
+        isVisibleToPlayers: true,
+        autoLoot: false,
+        lootHistory: [],
+        currentValue: 0,
+        enabled: true,
+        isCorpse: true,
+        excludedItemIds: defaultExcludedIds
+      },
+      [`flags.${ns}.${CONSTANTS.FLAGS.SETTINGS}`]: {
+        general: {
+          interactionDistance: 1, // Близкая дистанция для обыска
+          showItemCards: true,
+          deleteWhenEmpty: game.settings.get('treasure-hoard-manager', 'deleteEmptyCorpse'),
+          stackItems: true,
+          reputationModule: CONSTANTS.DEFAULTS.REPUTATION_MODULE,
+          timeModule: CONSTANTS.DEFAULTS.TIME_MODULE,
+          builtinReputation: CONSTANTS.DEFAULTS.BUILTIN_REPUTATION
+        },
+        specific: {
+          autoCollect: false,
+          visibilitySettings: {
+            gmOnly: false,
+            requiresProximity: true,
+            revealOnSearch: true
+          },
+          itemFilters: {
+            allowedTypes: [],
+            maxRarity: "legendary",
+            excludeIdentified: false
+          }
+        }
+      },
+      [`flags.${ns}.excludedItemIds`]: defaultExcludedIds
+    };
+
+    // Для несвязанного токена запись в actor идет строго в token.delta, не затрагивая baseActor
+    await actor.update(flagUpdates);
+    if (actor.isToken && actor.token) {
+      await actor.token.update(flagUpdates);
+    }
+    this.mainManager.clearValidationCache();
 
     // Применяем визуальные эффекты к токену (если есть)
     await this.applyCorpseVisuals(actor);
@@ -196,16 +223,23 @@ export class CorpseManager {
   async revertFromCorpse(actor) {
     console.log(`THM Corpse Manager | Reverting ${actor.name} from corpse state (resurrection)`);
 
-    // Убираем флаги трупа
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, 'isCorpse');
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, 'corpseData');
+    const ns = CONSTANTS.MODULE_NAME;
+    const unsetUpdates = {
+      [`flags.${ns}.-=isCorpse`]: null,
+      [`flags.${ns}.-=corpseData`]: null,
+      [`flags.${ns}.-=${CONSTANTS.FLAGS.TYPE}`]: null,
+      [`flags.${ns}.-=${CONSTANTS.FLAGS.ENABLED}`]: null,
+      [`flags.${ns}.-=${CONSTANTS.FLAGS.VERSION}`]: null,
+      [`flags.${ns}.-=${CONSTANTS.FLAGS.DATA}`]: null,
+      [`flags.${ns}.-=${CONSTANTS.FLAGS.SETTINGS}`]: null,
+      [`flags.${ns}.-=excludedItemIds`]: null
+    };
 
-    // Убираем флаги хранилища THM
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.TYPE);
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.ENABLED);
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.DATA);
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.SETTINGS);
-    await actor.unsetFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds');
+    await actor.update(unsetUpdates);
+    if (actor.isToken && actor.token) {
+      await actor.token.update(unsetUpdates);
+    }
+    this.mainManager.clearValidationCache();
 
     // Восстанавливаем визуальные эффекты токена
     await this.removeCorpseVisuals(actor);
@@ -218,16 +252,16 @@ export class CorpseManager {
    * @param {Actor} actor
    */
   async applyCorpseVisuals(actor) {
-    // Получаем все токены этого актера на текущей сцене
-    const tokens = canvas.tokens?.placeables.filter(t => t.actor?.id === actor.id) || [];
-    
-    for (const token of tokens) {
+    // Обновляем строго целевые TokenDocument (без затрагивания других копий с тем же actor.id)
+    const tokenDocs = this._getTargetTokenDocuments(actor);
+
+    for (const tokenDoc of tokenDocs) {
       try {
         const updates = {};
-        
+
         // Настройка из settings - применять ли визуальные эффекты
         const applyVisuals = game.settings.get('treasure-hoard-manager', 'corpseVisualEffects');
-        
+
         if (applyVisuals) {
           updates.alpha = 0.8; // Легкая прозрачность
           updates['texture.tint'] = '#808080'; // Серый оттенок
@@ -235,12 +269,12 @@ export class CorpseManager {
 
         // Убираем HP bar (больше не нужен)
         updates['bar1.attribute'] = null;
-        
+
         // Блокируем вращение
         updates.lockRotation = true;
 
         if (Object.keys(updates).length > 0) {
-          await token.document.update(updates);
+          await tokenDoc.update(updates);
         }
       } catch (error) {
         console.warn(`THM Corpse Manager | Could not apply visuals to token:`, error);
@@ -253,11 +287,11 @@ export class CorpseManager {
    * @param {Actor} actor
    */
   async removeCorpseVisuals(actor) {
-    const tokens = canvas.tokens?.placeables.filter(t => t.actor?.id === actor.id) || [];
-    
-    for (const token of tokens) {
+    const tokenDocs = this._getTargetTokenDocuments(actor);
+
+    for (const tokenDoc of tokenDocs) {
       try {
-        await token.document.update({
+        await tokenDoc.update({
           alpha: 1.0,
           'texture.tint': null,
           lockRotation: false
@@ -317,7 +351,11 @@ export class CorpseManager {
                        canvas.tokens.placeables.find(t => t.actor?.id === user.character?.id);
       const corpseToken = (actor.token?.object) ||
                          (actor.token ? canvas.tokens.get(actor.token.id) : null) ||
-                         canvas.tokens.placeables.find(t => (actor.token && t.id === actor.token.id) || t.actor === actor || t.actor?.id === actor.id);
+                         canvas.tokens.placeables.find(t =>
+                           (actor.token && t.id === actor.token.id) ||
+                           t.actor === actor ||
+                           (!actor.isToken && t.document?.actorLink && t.actor?.id === actor.id)
+                         );
 
       if (userToken && corpseToken) {
         const distance = this.mainManager.hoardManager._getTokenDistance(userToken, corpseToken);
@@ -345,8 +383,14 @@ export class CorpseManager {
         timestamp: new Date().toISOString()
       });
 
-      await actor.setFlag(CONSTANTS.MODULE_NAME, 'corpseData.lootedBy', lootedBy);
-      await actor.setFlag(CONSTANTS.MODULE_NAME, 'corpseData.wasLooted', true);
+      const corpseUpdates = {
+        [`flags.${CONSTANTS.MODULE_NAME}.corpseData.lootedBy`]: lootedBy,
+        [`flags.${CONSTANTS.MODULE_NAME}.corpseData.wasLooted`]: true
+      };
+      await actor.update(corpseUpdates);
+      if (actor.isToken && actor.token) {
+        await actor.token.update(corpseUpdates);
+      }
     }
   }
 
@@ -362,29 +406,44 @@ export class CorpseManager {
     const now = Date.now();
     const decayMs = decayTime * 3600000; // Часы в миллисекунды
 
-    // Проходим по всем актерам-трупам
-    for (const actor of game.actors) {
-      if (!this.isCorpse(actor)) continue;
+    // Проходим по токенам на всех сценах, чтобы не зацепить несвязанные копии
+    for (const scene of game.scenes) {
+      const decayedTokenIds = [];
 
-      const corpseData = actor.getFlag(CONSTANTS.MODULE_NAME, 'corpseData');
-      if (!corpseData?.diedAt) continue;
+      for (const tokenDoc of scene.tokens) {
+        const actor = tokenDoc.actor;
+        if (!actor) continue;
 
-      const diedAt = new Date(corpseData.diedAt).getTime();
-      const elapsed = now - diedAt;
-
-      if (elapsed > decayMs) {
-        console.log(`THM Corpse Manager | Removing decayed corpse: ${actor.name}`);
-        
-        // Удаляем все токены на сценах
-        for (const scene of game.scenes) {
-          const tokens = scene.tokens.filter(t => t.actorId === actor.id);
-          if (tokens.length > 0) {
-            await scene.deleteEmbeddedDocuments('Token', tokens.map(t => t.id));
-          }
+        let isTokenCorpse = false;
+        if (!tokenDoc.actorLink) {
+          isTokenCorpse =
+            tokenDoc.getFlag(CONSTANTS.MODULE_NAME, 'isCorpse') === true ||
+            foundry.utils.getProperty(tokenDoc.delta, `flags.${CONSTANTS.MODULE_NAME}.isCorpse`) === true;
+        } else {
+          isTokenCorpse =
+            tokenDoc.getFlag(CONSTANTS.MODULE_NAME, 'isCorpse') === true ||
+            this.isCorpse(actor);
         }
 
-        
-        ui.notifications.info(`Труп ${actor.name} разложился и исчез`);
+        if (!isTokenCorpse) continue;
+
+        const corpseData =
+          tokenDoc.getFlag(CONSTANTS.MODULE_NAME, 'corpseData') ||
+          actor.getFlag(CONSTANTS.MODULE_NAME, 'corpseData');
+        if (!corpseData?.diedAt) continue;
+
+        const diedAt = new Date(corpseData.diedAt).getTime();
+        const elapsed = now - diedAt;
+
+        if (elapsed > decayMs) {
+          console.log(`THM Corpse Manager | Removing decayed corpse token: ${tokenDoc.name} (${tokenDoc.id})`);
+          decayedTokenIds.push(tokenDoc.id);
+          ui.notifications.info(`Труп ${tokenDoc.name} разложился и исчез`);
+        }
+      }
+
+      if (decayedTokenIds.length > 0) {
+        await scene.deleteEmbeddedDocuments('Token', decayedTokenIds);
       }
     }
   }

@@ -167,10 +167,10 @@
   animation: cyb-blink 1s infinite;
 }
 
-.inventory-grid {
+.thm-barter-window .inventory-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 4px;
+  gap: 6px;
   padding: 8px;
   overflow-y: auto;
   align-content: start;
@@ -461,9 +461,12 @@
 .item-rarity-badge.rarity-common { color: #cccccc; border-color: #666; }
 .item-rarity-badge.rarity-uncommon { color: var(--cyb-green-toxic); border-color: var(--cyb-green-toxic); box-shadow: 0 0 5px rgba(0, 255, 65, 0.2); }
 .item-rarity-badge.rarity-rare { color: var(--cyb-blue-neon); border-color: var(--cyb-blue-neon); box-shadow: 0 0 5px rgba(0, 229, 255, 0.2); }
-.item-rarity-badge.rarity-veryrare { color: #b026ff; border-color: #b026ff; box-shadow: 0 0 5px rgba(176, 38, 255, 0.2); }
-.item-rarity-badge.rarity-legendary { color: #fce205; border-color: #fce205; box-shadow: 0 0 5px rgba(252, 226, 5, 0.2); }
-.item-rarity-badge.rarity-artifact { color: var(--cyb-red-neon); border-color: var(--cyb-red-neon); box-shadow: 0 0 5px rgba(255, 0, 60, 0.3); }
+.thm-barter-window .item-rarity-badge.rarity-veryrare,
+.thm-barter-window .item-rarity-badge.rarity-veryRare,
+.thm-barter-window .item-rarity-badge.rarity-very-rare { color: #b026ff; border-color: #b026ff; box-shadow: 0 0 5px rgba(176, 38, 255, 0.2); }
+.thm-barter-window .item-rarity-badge.rarity-legendary { color: #fce205; border-color: #fce205; box-shadow: 0 0 5px rgba(252, 226, 5, 0.2); }
+.thm-barter-window .item-rarity-badge.rarity-artifact { color: var(--cyb-red-neon); border-color: var(--cyb-red-neon); box-shadow: 0 0 5px rgba(255, 0, 60, 0.3); }
+.thm-barter-window .item-rarity-badge.rarity-varies { color: var(--cyb-blue-neon); border-color: var(--cyb-blue-neon); box-shadow: 0 0 5px rgba(0, 229, 255, 0.2); }
 
 /* ==========================================================
    КОНТРОЛЛЕРЫ КОЛИЧЕСТВА

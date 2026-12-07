@@ -207,6 +207,14 @@ body.thm-blackmarket-window-active .thm-shop-tooltip.active {
 }
 .thm-shop-tooltip[class*="artifact"] .item-name { color: #ff003c; text-shadow: 0 0 8px rgba(255, 0, 60, 0.8); }
 
+/* Varies (Переменная - Цифровой Голубой) */
+.thm-shop-tooltip.rarity-varies,
+.thm-shop-tooltip.varies {
+  border-color: #00e5ff !important;
+  box-shadow: inset 0 0 15px rgba(0, 229, 255, 0.12), 0 0 14px rgba(0, 229, 255, 0.3) !important;
+}
+.thm-shop-tooltip[class*="varies"] .item-name { color: #00e5ff; text-shadow: 0 0 6px rgba(0, 229, 255, 0.6); }
+
 /* Раскрашиваем линию под шапкой в цвет редкости */
 .thm-shop-tooltip[class*="common"] .tooltip-header { border-bottom-color: rgba(102, 102, 102, 0.5) !important; }
 .thm-shop-tooltip[class*="uncommon"] .tooltip-header { border-bottom-color: rgba(0, 255, 65, 0.5) !important; }
@@ -214,6 +222,7 @@ body.thm-blackmarket-window-active .thm-shop-tooltip.active {
 .thm-shop-tooltip[class*="very"] .tooltip-header { border-bottom-color: rgba(176, 38, 255, 0.5) !important; }
 .thm-shop-tooltip[class*="legendary"] .tooltip-header { border-bottom-color: rgba(252, 226, 5, 0.5) !important; }
 .thm-shop-tooltip[class*="artifact"] .tooltip-header { border-bottom-color: rgba(255, 0, 60, 0.5) !important; }
+.thm-shop-tooltip[class*="varies"] .tooltip-header { border-bottom-color: rgba(0, 229, 255, 0.5) !important; }
 
 /* ==========================================
    ВАЛЮТА (КИБЕР-КРЕДИТЫ)

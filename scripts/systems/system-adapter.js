@@ -173,11 +173,20 @@ export class SystemAdapter {
   }
 
   /**
+   * Нормализация ключа редкости к нижнему регистру без разделителей
+   */
+  normalizeRarityKey(raw) {
+    if (!raw || typeof raw !== 'string') return 'common';
+    const cleaned = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
+    return cleaned || 'common';
+  }
+
+  /**
    * Получение данных о редкости предмета
-   * @returns {Object} { label: string, class: string }
+   * @returns {Object} { label: string, class: string, value: string, rarities: string[] }
    */
   getItemRarityData(item) {
-    return { label: 'Common', class: 'common' };
+    return { label: 'Обычный', class: 'common', value: 'common', rarities: ['common'] };
   }
 
   /**
@@ -185,6 +194,30 @@ export class SystemAdapter {
    */
   getItemRarity(item) {
     return this.getItemRarityData(item).class;
+  }
+
+  /**
+   * Опции фильтра редкости для выпадающих списков
+   */
+  getRarityOptions() {
+    return [
+      { value: 'common', label: 'Обычные' },
+      { value: 'uncommon', label: 'Необычные' },
+      { value: 'rare', label: 'Редкие' },
+      { value: 'veryrare', label: 'Очень редкие' },
+      { value: 'legendary', label: 'Легендарные' },
+      { value: 'artifact', label: 'Артефакты' }
+    ];
+  }
+
+  /**
+   * Проверка соответствия предмета выбранному фильтру редкости
+   */
+  matchesRarityFilter(item, filterValue) {
+    if (!filterValue) return true;
+    const target = this.normalizeRarityKey(filterValue);
+    const data = this.getItemRarityData(item);
+    return data.class === target || (Array.isArray(data.rarities) && data.rarities.includes(target));
   }
 
   /**

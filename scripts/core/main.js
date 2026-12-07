@@ -736,10 +736,13 @@ export class TreasureHoardManager {
   _refreshRelatedInterfaces(actor) {
     if (!actor) return;
     
-    // Обновляем все открытые окна интерфейсов для этого актера
+    // Обновляем все открытые окна интерфейсов строго для этого актера/токена
     Object.values(ui.windows).forEach(window => {
       // Проверяем, является ли окно интерфейсом THM и связано ли с этим актером
-      if (window.actor && window.actor.id === actor.id) {
+      const isSameActor = window.actor && (
+        (window.actor.uuid && actor.uuid) ? window.actor.uuid === actor.uuid : window.actor.id === actor.id
+      );
+      if (isSameActor) {
         window.render();
       }
     });

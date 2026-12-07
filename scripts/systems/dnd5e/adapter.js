@@ -164,29 +164,76 @@ export class Dnd5eAdapter extends SystemAdapter {
   }
 
   /**
-   * Получение данных о редкости предмета
+   * Получение данных о редкости предмета (поддержка D&D 5e v6.1.1+ system.rarities и legacy system.rarity)
    */
   getItemRarityData(item) {
-    const rarityValue = item?.system?.rarity?.toLowerCase?.() || item?.system?.rarity?.value?.toLowerCase?.() || 'common';
+    const rawRarities = item?.system?.rarities;
+    let collected = [];
 
-    // Формируем чистый класс для CSS (very rare -> veryrare)
-    const rarityClass = rarityValue.replace(/\s+/g, '').replace(/-/g, '');
+    if (rawRarities instanceof Set) {
+      collected = Array.from(rawRarities);
+    } else if (Array.isArray(rawRarities)) {
+      collected = [...rawRarities];
+    }
 
-    // Локализация для D&D 5e
+    if (collected.length === 0) {
+      const legacy = item?.system?.rarity;
+      if (typeof legacy === 'string' && legacy.trim()) {
+        collected = [legacy];
+      } else if (typeof legacy?.value === 'string' && legacy.value.trim()) {
+        collected = [legacy.value];
+      }
+    }
+
+    const normalizedRarities = [];
+    for (const entry of collected) {
+      if (typeof entry !== 'string') continue;
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const key = this.normalizeRarityKey(trimmed);
+      if (!normalizedRarities.includes(key)) {
+        normalizedRarities.push(key);
+      }
+    }
+
+    let rarityClass = 'common';
+    if (normalizedRarities.length > 1) {
+      rarityClass = 'varies';
+    } else if (normalizedRarities.length === 1) {
+      rarityClass = normalizedRarities[0];
+    }
+
     const labels = {
       common: "Обычный",
       uncommon: "Необычный",
       rare: "Редкий",
       veryrare: "Очень редкий",
       legendary: "Легендарный",
-      artifact: "Артефакт"
+      artifact: "Артефакт",
+      varies: "Переменная"
     };
 
     return {
-      value: rarityValue,
+      value: rarityClass === 'veryrare' ? 'very rare' : rarityClass,
       class: rarityClass,
-      label: labels[rarityClass] || rarityValue
+      label: labels[rarityClass] || rarityClass,
+      rarities: normalizedRarities.length ? normalizedRarities : ['common']
     };
+  }
+
+  /**
+   * Список всех редкостей D&D 5e для фильтра в магазине
+   */
+  getRarityOptions() {
+    return [
+      { value: 'common', label: 'Обычные' },
+      { value: 'uncommon', label: 'Необычные' },
+      { value: 'rare', label: 'Редкие' },
+      { value: 'veryrare', label: 'Очень редкие' },
+      { value: 'legendary', label: 'Легендарные' },
+      { value: 'artifact', label: 'Артефакты' },
+      { value: 'varies', label: 'Переменная' }
+    ];
   }
 
   /**
@@ -358,10 +405,13 @@ export class Dnd5eAdapter extends SystemAdapter {
       uncommon: { min: 50, max: 200 },
       rare: { min: 200, max: 1000 },
       "very rare": { min: 1000, max: 5000 },
-      legendary: { min: 5000, max: 50000 }
+      veryrare: { min: 1000, max: 5000 },
+      legendary: { min: 5000, max: 50000 },
+      artifact: { min: 25000, max: 100000 }
     };
 
-    const rarity = this.getItemRarityData(item).value;
+    const rarityData = this.getItemRarityData(item);
+    const rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.value;
     const priceRange = rarityPrices[rarity] || rarityPrices.common;
 
     // Базовая цена в зависимости от типа предмета
@@ -422,10 +472,13 @@ export class Dnd5eAdapter extends SystemAdapter {
       uncommon: 200,
       rare: 1000,
       "very rare": 5000,
-      legendary: 50000
+      veryrare: 5000,
+      legendary: 50000,
+      artifact: 100000
     };
 
-    const rarity = this.getItemRarityData(item).value;
+    const rarityData = this.getItemRarityData(item);
+    const rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.value;
     return rarityPrices[rarity] || 50;
   }
 
@@ -900,7 +953,8 @@ export class Dnd5eAdapter extends SystemAdapter {
    * Генерация цены предмета для D&D 5e с поддержкой категорий еды, сырья, руды, боеприпасов и живых разменных цен
    */
   async generateItemPrice(item, method = 'dmg', specificSettings = {}) {
-    const rarity = this.getItemRarity(item);
+    const rarityData = this.getItemRarityData(item);
+    const rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.class;
     const itemType = item.type || 'loot';
     const subType = item.system?.type?.value || item.system?.consumableType || '';
 

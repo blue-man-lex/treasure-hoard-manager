@@ -131,6 +131,17 @@ export class SocketManager {
   }
 
   /**
+   * Безопасное чтение флага THM по цепочке rawContainer (TokenDocument) -> container.token -> container
+   */
+  _getFlag(container, rawContainer, key) {
+    const rawVal = rawContainer?.getFlag?.(CONSTANTS.MODULE_NAME, key);
+    if (rawVal !== undefined) return rawVal;
+    const tokenVal = container?.token?.getFlag?.(CONSTANTS.MODULE_NAME, key);
+    if (tokenVal !== undefined) return tokenVal;
+    return container?.getFlag?.(CONSTANTS.MODULE_NAME, key);
+  }
+
+  /**
    * Обработчик забора предмета
    */
   async handleLootItem(data) {
@@ -158,13 +169,11 @@ export class SocketManager {
       // Проверка доступности предмета для игрока (исключения и природные атаки)
       const adapter = this.mainManager?.systemAdapter;
       const excludedIds = new Set(
-        container.getFlag?.(CONSTANTS.MODULE_NAME, 'data.excludedItemIds') ||
-        container.getFlag?.(CONSTANTS.MODULE_NAME, 'excludedItemIds') || []
+        this._getFlag(container, rawContainer, 'data.excludedItemIds') ||
+        this._getFlag(container, rawContainer, 'excludedItemIds') || []
       );
-      const isCorpse = container.getFlag?.(CONSTANTS.MODULE_NAME, 'isCorpse')
-        || rawContainer.getFlag?.(CONSTANTS.MODULE_NAME, 'isCorpse') || false;
-      const hasExcludedFlags = container.getFlag?.(CONSTANTS.MODULE_NAME, 'excludedItemIds') !== undefined
-        || rawContainer.getFlag?.(CONSTANTS.MODULE_NAME, 'excludedItemIds') !== undefined;
+      const isCorpse = this._getFlag(container, rawContainer, 'isCorpse') || false;
+      const hasExcludedFlags = this._getFlag(container, rawContainer, 'excludedItemIds') !== undefined;
 
       // Технические типы никогда нельзя лутать
       const technicalTypes = ["spell", "feat", "class", "subclass", "background", "race"];
@@ -220,8 +229,8 @@ export class SocketManager {
       if (!container) return;
 
       const currentExcluded = new Set(
-        container.getFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds') ||
-        container.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds') || []
+        this._getFlag(container, rawContainer, 'data.excludedItemIds') ||
+        this._getFlag(container, rawContainer, 'excludedItemIds') || []
       );
 
       if (currentExcluded.has(itemId)) {
@@ -231,12 +240,22 @@ export class SocketManager {
       }
 
       const updated = Array.from(currentExcluded);
-      await container.setFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds', updated);
-      await container.setFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds', updated);
+      const excludeUpdates = {
+        [`flags.${CONSTANTS.MODULE_NAME}.data.excludedItemIds`]: updated,
+        [`flags.${CONSTANTS.MODULE_NAME}.excludedItemIds`]: updated
+      };
+      await container.update(excludeUpdates);
 
-      // Обновляем открытые интерфейсы
+      const tokenDoc = rawContainer instanceof TokenDocument
+        ? rawContainer
+        : (container.isToken ? container.token : null);
+      if (tokenDoc) {
+        await tokenDoc.update(excludeUpdates);
+      }
+
+      // Обновляем открытые интерфейсы строго для этого актера/токена
       Object.values(ui.windows).forEach(w => {
-        if (w.actor?.id === container.id || w.actor?.uuid === container.uuid) {
+        if (w.actor && w.actor.uuid === container.uuid) {
           w.render(false);
         }
       });
@@ -272,17 +291,15 @@ export class SocketManager {
       // 1. ЗАБИРАЕМ ПРЕДМЕТЫ С УЧЕТОМ ФИЛЬТРОВ И ИСКЛЮЧЕНИЙ
       const adapter = this.mainManager?.systemAdapter;
       const excludedIds = new Set(
-        container.getFlag?.(CONSTANTS.MODULE_NAME, 'data.excludedItemIds') ||
-        container.getFlag?.(CONSTANTS.MODULE_NAME, 'excludedItemIds') || []
+        this._getFlag(container, rawContainer, 'data.excludedItemIds') ||
+        this._getFlag(container, rawContainer, 'excludedItemIds') || []
       );
 
       const itemCollection = container.items?.contents || (container.items?.values ? Array.from(container.items.values()) : (container.items || []));
       
       // Фильтруем предметы: только те, что разрешены адаптером и не исключены мастером
-      const isCorpse = container.getFlag?.(CONSTANTS.MODULE_NAME, 'isCorpse')
-        || rawContainer.getFlag?.(CONSTANTS.MODULE_NAME, 'isCorpse') || false;
-      const hasExcludedFlags = container.getFlag?.(CONSTANTS.MODULE_NAME, 'excludedItemIds') !== undefined
-        || rawContainer.getFlag?.(CONSTANTS.MODULE_NAME, 'excludedItemIds') !== undefined;
+      const isCorpse = this._getFlag(container, rawContainer, 'isCorpse') || false;
+      const hasExcludedFlags = this._getFlag(container, rawContainer, 'excludedItemIds') !== undefined;
 
       const lootableItemDocs = itemCollection.filter(item => {
         const technicalTypes = ["spell", "feat", "class", "subclass", "background", "race"];
@@ -523,9 +540,12 @@ export class SocketManager {
 
       // DEBOUNCE: Небольшая задержка чтобы данные успели обновиться в базе данных Foundry
       setTimeout(() => {
-        // Обновляем все открытые интерфейсы для этого актера
+        // Обновляем все открытые интерфейсы строго для этого актера/токена
         Object.values(ui.windows).forEach(window => {
-          if (window.actor && window.actor.id === actor.id) {
+          const isSameActor = window.actor && (
+            (window.actor.uuid && actor.uuid) ? window.actor.uuid === actor.uuid : window.actor.id === actor.id
+          );
+          if (isSameActor) {
             window.render();
           }
         });
@@ -575,13 +595,12 @@ export class SocketManager {
    */
   handleCloseContainerWindow(data) {
     try {
-      const { actorId, tokenDocId } = data;
+      const { actorId, actorUuid, tokenDocId } = data;
       Object.values(ui.windows).forEach(w => {
         const isTarget = w.actor && (
-          w.actor.id === actorId ||
-          w.actor.uuid === actorId ||
-          w.actor.token?.id === tokenDocId ||
-          w.actor.token?.document?.id === tokenDocId
+          (actorUuid && w.actor.uuid === actorUuid) ||
+          (tokenDocId && (w.actor.token?.id === tokenDocId || w.actor.token?.document?.id === tokenDocId)) ||
+          (!actorUuid && !tokenDocId && !w.actor.isToken && w.actor.id === actorId)
         );
         if (isTarget && typeof w.close === 'function') {
           w.close();
@@ -601,9 +620,9 @@ export class SocketManager {
     if (!game.user.isGM || !container) return;
 
     try {
-      const isCorpse = container.getFlag(CONSTANTS.MODULE_NAME, 'isCorpse') || false;
+      const isCorpse = this._getFlag(container, rawContainer, 'isCorpse') || false;
       const deleteEmptyCorpse = game.settings.get(CONSTANTS.MODULE_NAME, 'deleteEmptyCorpse');
-      const containerSettings = container.getFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.SETTINGS);
+      const containerSettings = this._getFlag(container, rawContainer, CONSTANTS.FLAGS.SETTINGS);
       const shouldDelete = isCorpse ? deleteEmptyCorpse : (containerSettings?.general?.deleteWhenEmpty ?? false);
 
       if (!shouldDelete) return;
@@ -621,10 +640,10 @@ export class SocketManager {
       const candidateItems = container.items.contents.filter(i => !technicalExcludedTypes.includes(i.type));
 
       const excludedIds = new Set(
-        container.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds') ||
-        container.getFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds') || []
+        this._getFlag(container, rawContainer, 'excludedItemIds') ||
+        this._getFlag(container, rawContainer, 'data.excludedItemIds') || []
       );
-      const hasConfiguredFlags = container.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds') !== undefined;
+      const hasConfiguredFlags = this._getFlag(container, rawContainer, 'excludedItemIds') !== undefined;
 
       const visibleItems = candidateItems.filter(i => {
         if (isCorpse || hasConfiguredFlags) {
@@ -638,17 +657,17 @@ export class SocketManager {
       // 3. КОНТЕЙНЕР / ТРУП ПОЛНОСТЬЮ ПУСТ! Начинаем плавное удаление токена
       logger.info(`THM Socket | Container/Corpse "${container.name}" is completely empty. Starting fade & removal...`);
 
-      // Находим соответствующий TokenDocument
+      // Находим соответствующий TokenDocument (без сопоставления чужих несвязанных копий по actorId)
       let tokenDoc = null;
       if (rawContainer instanceof TokenDocument) {
         tokenDoc = rawContainer;
       } else if (container.token instanceof TokenDocument) {
         tokenDoc = container.token;
-      } else if (container.isToken && container.token) {
-        tokenDoc = container.token;
+      } else if (container.isToken) {
+        tokenDoc = container.token || null;
       } else {
         const scene = canvas.scene || game.scenes.active;
-        tokenDoc = scene?.tokens.find(t => t.actorId === container.id || t.id === container.token?.id || t.actor?.id === container.id) || null;
+        tokenDoc = scene?.tokens.find(t => t.actorLink && t.actorId === container.id) || null;
       }
 
       if (!tokenDoc) {
@@ -663,13 +682,14 @@ export class SocketManager {
         try {
           await this.socket.executeForEveryone('closeContainerWindow', {
             actorId: container.id,
+            actorUuid: container.uuid,
             tokenDocId: tokenDoc.id
           });
         } catch (e) {
-          this.handleCloseContainerWindow({ actorId: container.id, tokenDocId: tokenDoc.id });
+          this.handleCloseContainerWindow({ actorId: container.id, actorUuid: container.uuid, tokenDocId: tokenDoc.id });
         }
       } else {
-        this.handleCloseContainerWindow({ actorId: container.id, tokenDocId: tokenDoc.id });
+        this.handleCloseContainerWindow({ actorId: container.id, actorUuid: container.uuid, tokenDocId: tokenDoc.id });
       }
 
       // Запускаем плавную анимацию растворения на всех клиентах

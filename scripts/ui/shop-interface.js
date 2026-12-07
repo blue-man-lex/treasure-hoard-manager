@@ -107,8 +107,7 @@ export class ShopInterface extends FormApplication {
       .filter(i => adapter.canItemBeInHoard(i))
       .map(i => {
         const o = i.toObject ? i.toObject() : i;
-        const raw = (adapter && typeof adapter.getItemRarity === 'function') ? adapter.getItemRarity(o) : (o.system?.rarity?.value || o.system?.rarity || 'common');
-        o.rarityClass = String(raw).toLowerCase().replace(/\s+/g, '').replace(/-/g, '');
+        o.rarityClass = this._getItemRarityClass(o, adapter);
         
         // Нормализация количества
         o.system = o.system || {};
@@ -122,8 +121,7 @@ export class ShopInterface extends FormApplication {
     let merchantItems = foundry.utils.deepClone(shopData.inventory || [])
       .filter(i => adapter.canItemBeInHoard(i))
       .map(o => {
-        const raw = (adapter && typeof adapter.getItemRarity === 'function') ? adapter.getItemRarity(o) : (o.system?.rarity?.value || o.system?.rarity || 'common');
-        o.rarityClass = String(raw).toLowerCase().replace(/\s+/g, '').replace(/-/g, '');
+        o.rarityClass = this._getItemRarityClass(o, adapter);
         
         // Нормализация количества
         o.system = o.system || {};
@@ -169,12 +167,44 @@ export class ShopInterface extends FormApplication {
       currencyHtmlPlayer: adapter.formatCurrencyHtml(adapter.getActorCurrency(player)),
       currencyHtmlMerchant: adapter.formatCurrencyHtml(adapter.getActorCurrency(this.actor)),
       rarityFilter: this.rarityFilter,
+      rarityFilterOptions: this._getRarityFilterOptions(),
       categoryFilter: this.categoryFilter,
       categoryFilterOptions: this._getCategoryFilterOptions(),
       isBalancedMode: this.isBalancedMode,
       useNpcCurrency: shopData.settings?.specific?.useNpcCurrency ?? true,
       calculateItemPrice: (basePrice) => this.calculatePrice(basePrice, shopData.settings?.specific?.priceMarkup || 100)
     };
+  }
+
+  /**
+   * Безопасное получение CSS-класса редкости с учётом опознания
+   */
+  _getItemRarityClass(item, adapter = this.shopManager?.mainManager?.systemAdapter) {
+    const isIdentified = item?.system?.identified !== false;
+    if (!isIdentified && !game.user.isGM) return 'common';
+    if (adapter && typeof adapter.getItemRarity === 'function') {
+      return adapter.getItemRarity(item) || 'common';
+    }
+    const raw = item?.system?.rarity?.value || item?.system?.rarity || 'common';
+    return String(raw).toLowerCase().replace(/[\s_-]+/g, '') || 'common';
+  }
+
+  /**
+   * Построение опций фильтра редкости из адаптера
+   */
+  _getRarityFilterOptions() {
+    const adapter = this.shopManager?.mainManager?.systemAdapter || game.THM?.manager?.systemAdapter;
+    if (adapter && typeof adapter.getRarityOptions === 'function') {
+      return adapter.getRarityOptions();
+    }
+    return [
+      { value: 'common', label: 'Обычные' },
+      { value: 'uncommon', label: 'Необычные' },
+      { value: 'rare', label: 'Редкие' },
+      { value: 'veryrare', label: 'Очень редкие' },
+      { value: 'legendary', label: 'Легендарные' },
+      { value: 'artifact', label: 'Артефакты' }
+    ];
   }
 
   /**
@@ -682,14 +712,19 @@ export class ShopInterface extends FormApplication {
     const modal = this.element.find('#quantityModal');
     const item = this.currentModalItem.item;
 
+    const adapter = this.shopManager?.mainManager?.systemAdapter;
     const isIdentified = item.system?.identified !== false;
-    const displayName = isIdentified ? item.name : (item.system.unidentified?.name || 'Неопознанный предмет');
-    const displayRarity = isIdentified ? (item.system?.rarity || 'common') : '???';
-    const cleanRarity = displayRarity.toLowerCase().replace(/\s+/g, '').replace(/-/g, '');
+    const revealRarity = isIdentified || game.user.isGM;
+    const displayName = revealRarity ? item.name : (item.system.unidentified?.name || 'Неопознанный предмет');
+    const rarityData = (adapter && typeof adapter.getItemRarityData === 'function')
+      ? adapter.getItemRarityData(item)
+      : { label: 'Common', class: 'common' };
+    const displayRarity = revealRarity ? (rarityData.label || rarityData.class || 'common') : '???';
+    const cleanRarity = revealRarity ? (rarityData.class || 'common') : 'common';
 
     modal.find('#modalItemImage').attr('src', item.img);
     modal.find('#modalItemName').text(displayName);
-    modal.find('#modalItemRarity').text(displayRarity.toUpperCase()).attr('class', `item-rarity-badge rarity-${cleanRarity}`);
+    modal.find('#modalItemRarity').text(String(displayRarity).toUpperCase()).attr('class', `item-rarity-badge rarity-${cleanRarity}`);
 
     // ИСПОЛЬЗУЕМ ДОСТУПНОЕ КОЛИЧЕСТВО вместо максимального
     const maxAllowed = this.currentModalItem.availableQuantity || 1;
@@ -1023,11 +1058,15 @@ export class ShopInterface extends FormApplication {
   filterPlayerItems(items) {
     let filtered = [...items];
 
-    // Фильтр по редкости
+    // Фильтр по редкости через адаптер (с защитой неопознанных предметов для игроков)
     if (this.rarityFilter) {
-      filtered = filtered.filter(item =>
-        item.system?.rarity === this.rarityFilter
-      );
+      const adapter = this.shopManager.mainManager.systemAdapter;
+      filtered = filtered.filter(item => {
+        if (item.system?.identified === false && !game.user.isGM) {
+          return adapter.normalizeRarityKey(this.rarityFilter) === 'common';
+        }
+        return adapter.matchesRarityFilter(item, this.rarityFilter);
+      });
     }
 
     return filtered;
@@ -1039,11 +1078,14 @@ export class ShopInterface extends FormApplication {
   filterItems(items) {
     let filtered = [...items];
 
-    // Фильтр по редкости
+    // Фильтр по редкости через адаптер (с защитой неопознанных предметов для игроков)
     if (this.rarityFilter) {
+      const adapter = this.shopManager.mainManager.systemAdapter;
       filtered = filtered.filter(item => {
-        const adapter = this.shopManager.mainManager.systemAdapter;
-        return adapter.getItemRarity(item) === this.rarityFilter;
+        if (item.system?.identified === false && !game.user.isGM) {
+          return adapter.normalizeRarityKey(this.rarityFilter) === 'common';
+        }
+        return adapter.matchesRarityFilter(item, this.rarityFilter);
       });
     }
 
@@ -1462,16 +1504,15 @@ export class ShopInterface extends FormApplication {
    */
   createTradeItemElement(item, source) {
     const isIdentified = item.system?.identified !== false;
-    const displayName = isIdentified ? item.name : (item.system.unidentified?.name || 'Неопознанный предмет');
-    const displayRarity = isIdentified ? (item.system?.rarity || 'common') : 'common';
-    const cleanRarity = displayRarity.toLowerCase().replace(/\s+/g, '').replace(/-/g, '');
+    const displayName = (isIdentified || game.user.isGM) ? item.name : (item.system.unidentified?.name || 'Неопознанный предмет');
+    const adapter = this.shopManager.mainManager.systemAdapter;
+    const cleanRarity = this._getItemRarityClass(item, adapter);
     const actorId = item.actorId || (source === 'merchant' ? this.actor.id : '');
 
-    const adapter = this.shopManager.mainManager.systemAdapter;
     const itemQty = item.quantity || adapter.getItemQuantity(item) || 1;
 
     return `
-      <div class="thm-item-slot rarity-${cleanRarity} trade-item" data-item-id="${item._id}" data-actor-id="${actorId}" data-source="${source}">
+      <div class="thm-item-slot rarity-${cleanRarity} trade-item" data-rarity="${cleanRarity}" data-item-id="${item._id}" data-actor-id="${actorId}" data-source="${source}">
         <div class="thm-rarity-bg"></div>
         <img class="thm-item-icon" src="${item.img}" alt="${displayName}">
         <div class="thm-item-qty">${itemQty}</div>

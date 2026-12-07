@@ -145,6 +145,33 @@ class ShopTooltipsNew {
   }
 
   /**
+   * Получение нормализованной редкости предмета через системный адаптер
+   */
+  _getRarityInfo(item) {
+    const adapter = game.THM?.manager?.systemAdapter || game.modules.get('treasure-hoard-manager')?.manager?.systemAdapter;
+    const isIdentified = item?.system?.identified !== false;
+    if (!isIdentified && !game.user?.isGM) {
+      return { class: 'common', label: '???', value: 'common' };
+    }
+    if (adapter && typeof adapter.getItemRarityData === 'function') {
+      const data = adapter.getItemRarityData(item);
+      return {
+        class: data?.class || 'common',
+        label: data?.label || data?.value || 'Common',
+        value: data?.value || 'common'
+      };
+    }
+    const rarities = item?.system?.rarities;
+    let raw = rarities instanceof Set
+      ? Array.from(rarities)[0]
+      : (Array.isArray(rarities) ? rarities[0] : (item?.system?.rarity?.value || item?.system?.rarity || 'common'));
+    if (typeof raw !== 'string' || !raw.trim()) raw = 'common';
+    const clean = raw.trim().toLowerCase().replace(/[\s_-]+/g, '') || 'common';
+    const display = raw.charAt(0).toUpperCase() + raw.slice(1);
+    return { class: clean, label: display, value: raw };
+  }
+
+  /**
    * Создать элемент подсказки
    */
   async _createTooltip(item) {
@@ -152,12 +179,8 @@ class ShopTooltipsNew {
     // ИСПОЛЬЗУЕМ КЛАСС МАГАЗИНА, ЧТОБЫ ПОДХВАТИТЬ СТИЛИ!
     tooltip.className = 'thm-shop-tooltip';
     
-    // БЕЗОПАСНОЕ ПОЛУЧЕНИЕ РЕДКОСТИ ДЛЯ КЛАССА CSS
-    let rawRarity = item.system?.rarity?.value || item.system?.rarity || 'common';
-    if (typeof rawRarity !== 'string') rawRarity = 'common';
-    const cleanRarity = rawRarity.toLowerCase().replace(/\s+/g, '').replace(/-/g, '');
-    
-    tooltip.classList.add(`rarity-${cleanRarity}`);
+    const rarityInfo = this._getRarityInfo(item);
+    tooltip.classList.add(`rarity-${rarityInfo.class}`);
 
     // Создаем контент подсказки
     const content = await this._buildTooltipContent(item);
@@ -175,15 +198,11 @@ class ShopTooltipsNew {
   async _buildTooltipContent(item) {
     // Логика неопознанных предметов
     const isIdentified = item.system?.identified !== false; // По умолчанию считаем опознанными, если флага нет
-    
-    // БЕЗОПАСНОЕ ПОЛУЧЕНИЕ РЕДКОСТИ ДЛЯ ТЕКСТА (Делаем первую букву большой)
-    let rawRarity = item.system?.rarity?.value || item.system?.rarity || 'common';
-    if (typeof rawRarity !== 'string') rawRarity = 'common';
-    const displayRarity = rawRarity.charAt(0).toUpperCase() + rawRarity.slice(1);
-    
-    const rarity = isIdentified ? displayRarity : '???';
-    const displayName = isIdentified ? item.name : (item.system.unidentified?.name || `Неопознанный предмет (${item.type})`);
-    const rawDescription = isIdentified ? (item.system.description?.value || '') : (item.system.unidentified?.description || '<p>Свойства этого предмета неизвестны. Требуется опознание.</p>');
+    const revealDetails = isIdentified || game.user?.isGM;
+    const rarityInfo = this._getRarityInfo(item);
+    const rarity = revealDetails ? rarityInfo.label : '???';
+    const displayName = revealDetails ? item.name : (item.system.unidentified?.name || `Неопознанный предмет (${item.type})`);
+    const rawDescription = revealDetails ? (item.system.description?.value || '') : (item.system.unidentified?.description || '<p>Свойства этого предмета неизвестны. Требуется опознание.</p>');
     
     const adapter = game.THM?.manager?.systemAdapter || game.modules.get('treasure-hoard-manager')?.manager?.systemAdapter;
     const price = adapter && typeof adapter.getItemPrice === 'function' ? adapter.getItemPrice(item) : (item.system.price?.value || 0);

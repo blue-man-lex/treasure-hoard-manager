@@ -6,7 +6,7 @@
 import { CONSTANTS } from '../core/constants.js';
 
 export class ItemManager {
-  
+
   constructor(mainManager) {
     this.mainManager = mainManager;
   }
@@ -79,13 +79,13 @@ export class ItemManager {
     }
 
     const transferResults = [];
-    
+
     // Массивы для массовых операций
     const itemsToCreate = [];
     const itemsToUpdate = [];
     const itemsToDeleteIds = [];
     const sourceItemsToUpdate = [];
-    
+
     // Настройки стакания (проверяем и цель, и источник, так как у персонажа игрока нет флагов модуля)
     const targetSettings = targetActor.getFlag(CONSTANTS.MODULE_NAME, 'settings');
     const sourceSettings = sourceActor.getFlag(CONSTANTS.MODULE_NAME, 'settings');
@@ -110,8 +110,8 @@ export class ItemManager {
         const canTypeStack = !['weapon', 'equipment'].includes(item.type);
         const actuallyShouldStack = shouldStackGlobal && canTypeStack;
 
-        const existingItem = actuallyShouldStack 
-          ? targetActor.items.find(i => i.name === item.name && i.type === item.type) 
+        const existingItem = actuallyShouldStack
+          ? targetActor.items.find(i => i.name === item.name && i.type === item.type)
           : null;
 
         if (existingItem) {
@@ -160,15 +160,15 @@ export class ItemManager {
       if (itemsToCreate.length) {
         await targetActor.createEmbeddedDocuments('Item', itemsToCreate);
       }
-      
+
       if (itemsToUpdate.length) {
         await targetActor.updateEmbeddedDocuments('Item', itemsToUpdate);
       }
-      
+
       if (sourceItemsToUpdate.length) {
         await sourceActor.updateEmbeddedDocuments('Item', sourceItemsToUpdate);
       }
-      
+
       if (itemsToDeleteIds.length) {
         await sourceActor.deleteEmbeddedDocuments('Item', itemsToDeleteIds);
       }
@@ -198,53 +198,53 @@ export class ItemManager {
         userId
       });
     }
-    
+
     console.log(`THM Item Manager | Transferring currency from ${sourceActor.name} to ${targetActor.name}`);
-    
+
     try {
       const sourceCurrency = this.getActorCurrency(sourceActor);
       const targetCurrency = this.getActorCurrency(targetActor);
-      
+
       // Проверка доступных средств
       const adapter = this.mainManager.systemAdapter;
       const configKeys = Object.keys(adapter.getCurrencyConfig());
-      
+
       for (const [currency, amount] of Object.entries(currencies)) {
         const availableAmount = sourceCurrency[currency] || 0;
         const transferAmount = amount || availableAmount;
-        
+
         if (transferAmount <= 0 || transferAmount > availableAmount) {
           console.warn(`THM Item Manager | Invalid amount for currency ${currency}: ${transferAmount}`);
           continue;
         }
-        
+
         sourceCurrency[currency] = availableAmount - transferAmount;
         targetCurrency[currency] = (targetCurrency[currency] || 0) + transferAmount;
       }
-      
+
       // Гарантируем наличие всех ключей
       for (const key of configKeys) {
         if (sourceCurrency[key] === undefined) sourceCurrency[key] = 0;
         if (targetCurrency[key] === undefined) targetCurrency[key] = 0;
       }
-      
+
       // Обновление источников
       await adapter.updateActorCurrency(sourceActor, sourceCurrency);
       await adapter.updateActorCurrency(targetActor, targetCurrency);
-      
+
       // Отправка уведомления через сокеты
       await this.mainManager.socketManager.broadcast('updateHoard', {
         actorUuid: sourceActor.uuid,
         action: "inventory_refreshed"
       });
-      
+
       ui.notifications.info(`Валюта передана от ${sourceActor.name} к ${targetActor.name}`);
-      
+
       return {
         success: true,
         currencies: currencies
       };
-      
+
     } catch (error) {
       console.error(`THM Item Manager | Error transferring currency:`, error);
       return {
@@ -259,14 +259,14 @@ export class ItemManager {
    */
   async createTHMItem(itemData) {
     console.log(`THM Item Manager | Creating THM item: ${itemData.name}`);
-    
+
     const baseItem = {
       name: itemData.name,
       type: itemData.type || 'loot',
       img: itemData.img || 'icons/svg/chest.svg',
       system: itemData.system || {}
     };
-    
+
     // Добавление THM специфичных флагов
     const thmFlags = {
       [CONSTANTS.FLAGS.ITEM]: {
@@ -276,9 +276,9 @@ export class ItemManager {
         customCategory: itemData.customCategory || ''
       }
     };
-    
+
     const item = new Item.implementation(mergeObject(baseItem, thmFlags));
-    
+
     return item;
   }
 
@@ -294,7 +294,7 @@ export class ItemManager {
    */
   async updateItemPrice(item, priceData) {
     const currentFlags = item.getFlag(CONSTANTS.MODULE_NAME, CONSTANTS.FLAGS.ITEM) || {};
-    
+
     const updatedFlags = {
       ...currentFlags,
       [CONSTANTS.FLAGS.ITEM]: {
@@ -304,11 +304,11 @@ export class ItemManager {
         pricing: priceData.pricing || currentFlags.pricing
       }
     };
-    
+
     await item.update({
       [`flags.${CONSTANTS.MODULE_NAME}.${CONSTANTS.FLAGS.ITEM}`]: updatedFlags
     });
-    
+
     ui.notifications.info(`Цена предмета ${item.name} обновлена`);
   }
 
@@ -321,28 +321,28 @@ export class ItemManager {
       if (!this.mainManager.systemAdapter.canItemBeInHoard(item)) {
         return false;
       }
-      
+
       // Дополнительные фильтры
       if (filters.type && item.type !== filters.type) {
         return false;
       }
-      
-      if (filters.rarity && item.system?.rarity !== filters.rarity) {
+
+      if (filters.rarity && !this.mainManager.systemAdapter.matchesRarityFilter(item, filters.rarity)) {
         return false;
       }
-      
+
       if (filters.name && item.name !== filters.name) {
         return false;
       }
-      
+
       if (filters.minPrice && this.getItemPrice(item) < filters.minPrice) {
         return false;
       }
-      
+
       if (filters.maxPrice && this.getItemPrice(item) > filters.maxPrice) {
         return false;
       }
-      
+
       return true;
     });
   }
@@ -354,7 +354,7 @@ export class ItemManager {
     return items.sort((a, b) => {
       const aValue = this.getItemPrice(a);
       const bValue = this.getItemPrice(b);
-      
+
       if (ascending) {
         return aValue < bValue ? -1 : 1;
       } else {
@@ -368,8 +368,8 @@ export class ItemManager {
    */
   searchItems(items, searchTerm) {
     const lowerSearchTerm = searchTerm.toLowerCase();
-    
-    return items.filter(item => 
+
+    return items.filter(item =>
       item.name.toLowerCase().includes(lowerSearchTerm) ||
       (item.system?.description && item.system.description.toLowerCase().includes(lowerSearchTerm))
     );

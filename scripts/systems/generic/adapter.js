@@ -148,11 +148,68 @@ export class GenericSystemAdapter extends SystemAdapter {
   }
 
   /**
+   * Получение данных о редкости предмета (с поддержкой system.rarities и system.rarity)
+   */
+  getItemRarityData(item) {
+    const rawRarities = item?.system?.rarities;
+    let collected = [];
+
+    if (rawRarities instanceof Set) {
+      collected = Array.from(rawRarities);
+    } else if (Array.isArray(rawRarities)) {
+      collected = [...rawRarities];
+    }
+
+    if (collected.length === 0) {
+      const legacy = item?.system?.rarity;
+      if (typeof legacy === 'string' && legacy.trim()) {
+        collected = [legacy];
+      } else if (typeof legacy?.value === 'string' && legacy.value.trim()) {
+        collected = [legacy.value];
+      }
+    }
+
+    const normalizedRarities = [];
+    for (const entry of collected) {
+      if (typeof entry !== 'string') continue;
+      const trimmed = entry.trim();
+      if (!trimmed) continue;
+      const key = this.normalizeRarityKey(trimmed);
+      if (!normalizedRarities.includes(key)) {
+        normalizedRarities.push(key);
+      }
+    }
+
+    let rarityClass = 'common';
+    if (normalizedRarities.length > 1) {
+      rarityClass = 'varies';
+    } else if (normalizedRarities.length === 1) {
+      rarityClass = normalizedRarities[0];
+    }
+
+    const labels = {
+      common: "Обычный",
+      uncommon: "Необычный",
+      rare: "Редкий",
+      veryrare: "Очень редкий",
+      legendary: "Легендарный",
+      artifact: "Артефакт",
+      varies: "Переменная"
+    };
+
+    return {
+      value: rarityClass === 'veryrare' ? 'very rare' : rarityClass,
+      class: rarityClass,
+      label: labels[rarityClass] || rarityClass,
+      rarities: normalizedRarities.length ? normalizedRarities : ['common']
+    };
+  }
+
+  /**
    * Получение редкости предмета
    */
   getItemRarity(item) {
-    // Универсальная попытка получить редкость
-    return item.system?.rarity || item.system?.rarity?.toLowerCase() || "common";
+    return this.getItemRarityData(item).class;
   }
 
   /**
@@ -178,7 +235,9 @@ export class GenericSystemAdapter extends SystemAdapter {
       uncommon: { min: 50, max: 200 },
       rare: { min: 200, max: 1000 },
       "very rare": { min: 1000, max: 5000 },
-      legendary: { min: 5000, max: 50000 }
+      veryrare: { min: 1000, max: 5000 },
+      legendary: { min: 5000, max: 50000 },
+      artifact: { min: 25000, max: 100000 }
     };
     
     const priceRange = rarityPrices[rarity] || rarityPrices.common;
@@ -262,17 +321,12 @@ export class GenericSystemAdapter extends SystemAdapter {
       uncommon: 200,
       rare: 1000,
       "very rare": 5000,
-      legendary: 50000
+      veryrare: 5000,
+      legendary: 50000,
+      artifact: 100000
     };
     
     return rarityPrices[rarity] || 50;
-  }
-
-  /**
-   * Получение редкости предмета
-   */
-  getItemRarity(item) {
-    return this.getItemRarityData?.(item)?.value || 'common';
   }
 
   // === БАЗОВАЯ КЛАССИФИКАЦИЯ ===

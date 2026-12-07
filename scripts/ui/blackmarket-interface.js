@@ -102,7 +102,8 @@ export class BlackMarketInterface extends FormApplication {
     if (exclusiveOffer) {
       const realItem = this.actor.items.get(exclusiveOffer.itemId);
       if (realItem) {
-        exclusiveOffer.itemRarity = realItem.system?.rarity || 'common';
+        const adapter = game.THM?.manager?.systemAdapter || game.modules.get('treasure-hoard-manager')?.manager?.systemAdapter;
+        exclusiveOffer.itemRarity = adapter?.getItemRarity?.(realItem) || realItem.system?.rarity || 'common';
         const textEnricher = foundry.applications?.ux?.TextEditor?.implementation ?? TextEditor;
         const enrichedDescription = await textEnricher.enrichHTML(realItem.system.description.value, { async: true, entities: true, links: true });
 

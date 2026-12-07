@@ -124,7 +124,25 @@ export class CyberpunkRedAdapter extends SystemAdapter {
       "superLuxury": { label: "Экзотика", class: "legendary" }
     };
 
-    return mapping[category] || { label: "Обычный", class: "common" };
+    const result = mapping[category] || { label: "Обычный", class: "common" };
+    return {
+      ...result,
+      value: result.class,
+      rarities: [result.class]
+    };
+  }
+
+  /**
+   * Опции фильтра редкости для Cyberpunk RED
+   */
+  getRarityOptions() {
+    return [
+      { value: 'common', label: 'Обычные / Грошовые' },
+      { value: 'uncommon', label: 'Дорогие' },
+      { value: 'rare', label: 'Премиум / Дорогостоящие' },
+      { value: 'veryrare', label: 'Очень дорогие' },
+      { value: 'legendary', label: 'Роскошные / Экзотика' }
+    ];
   }
 
   /**

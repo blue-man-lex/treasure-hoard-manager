@@ -10,8 +10,11 @@ export class CorpseLootDialog extends FormApplication {
   constructor(actor, options = {}) {
     super(actor, options);
     this.actor = actor;
-    this.token = actor.token || (canvas.tokens?.placeables.find(t => t.actor?.id === actor.id)?.document) || null;
-    this.options.id = `thm-corpse-dialog-${actor.id}`;
+    this.token = actor.isToken
+      ? (actor.token || null)
+      : (actor.getActiveTokens?.(true, true)?.[0] || canvas.tokens?.placeables.find(t => t.document?.actorLink && t.actor?.id === actor.id)?.document || null);
+    const safeId = (actor.uuid || actor.id || foundry.utils.randomID()).replace(/[^a-zA-Z0-9_-]/g, '-');
+    this.options.id = `thm-corpse-dialog-${safeId}`;
   }
 
   static get defaultOptions() {
@@ -27,7 +30,7 @@ export class CorpseLootDialog extends FormApplication {
   }
 
   get id() {
-    return `thm-corpse-dialog-${this.actor.id}`;
+    return this.options.id;
   }
 
   get title() {
@@ -51,8 +54,10 @@ export class CorpseLootDialog extends FormApplication {
     const adapter = mainManager?.systemAdapter;
 
     // Читаем уже сохраненный список исключений (если окно открыто повторно)
-    const savedExcluded = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds')
-      || this.actor.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds');
+    const savedExcluded = this.token?.getFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds')
+      ?? this.token?.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds')
+      ?? this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds')
+      ?? this.actor.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds');
     const hasPriorConfiguration = Array.isArray(savedExcluded);
     const excludedSet = hasPriorConfiguration ? new Set(savedExcluded) : null;
 
@@ -227,16 +232,16 @@ export class CorpseLootDialog extends FormApplication {
       }
     }
 
-    // 2. Сохраняем флаг исключений на целевом контейнере (и токена, и актера)
-    await this.actor.setFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds', excludedItemIds);
-    await this.actor.setFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds', excludedItemIds);
+    // 2. Сохраняем флаг исключений и статус настройки строго на целевом актере/токене (без baseActor!)
+    const ns = CONSTANTS.MODULE_NAME;
+    const flagUpdates = {
+      [`flags.${ns}.data.excludedItemIds`]: excludedItemIds,
+      [`flags.${ns}.excludedItemIds`]: excludedItemIds,
+      [`flags.${ns}.corpseData.configuredByGM`]: true
+    };
+    await this.actor.update(flagUpdates);
     if (this.token) {
-      await this.token.setFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds', excludedItemIds);
-      await this.token.setFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds', excludedItemIds);
-    }
-    if (this.actor.isToken && this.actor.baseActor) {
-      await this.actor.baseActor.setFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds', excludedItemIds);
-      await this.actor.baseActor.setFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds', excludedItemIds);
+      await this.token.update(flagUpdates);
     }
 
     // 3. Обновление валюты (если введены новые значения)
@@ -258,33 +263,21 @@ export class CorpseLootDialog extends FormApplication {
 
       if (currencyChanged) {
         await adapter.updateActorCurrency(this.actor, newCurrency);
-        if (this.token?.actor && this.token.actor !== this.actor) {
-          await adapter.updateActorCurrency(this.token.actor, newCurrency);
-        }
       }
     }
 
-    // 4. Помечаем труп как готовый и сконфигурированный
-    await this.actor.setFlag(CONSTANTS.MODULE_NAME, 'corpseData.configuredByGM', true);
-    if (this.token) {
-      await this.token.setFlag(CONSTANTS.MODULE_NAME, 'corpseData.configuredByGM', true);
-    }
-    if (this.actor.isToken && this.actor.baseActor) {
-      await this.actor.baseActor.setFlag(CONSTANTS.MODULE_NAME, 'corpseData.configuredByGM', true);
-    }
+    mainManager?.clearValidationCache?.();
 
-    // 5. Оповещение мастера
+    // 4. Оповещение мастера
     const totalItems = this.actor.items.size;
     const includedCount = totalItems - excludedItemIds.length;
     ui.notifications.info(`Добыча для "${this.actor.name}" сформирована: ${includedCount} предм. доступно для игроков.`);
 
-    // 6. Обновляем любые открытые окна интерфейса контейнера
+    // 5. Обновляем открытые окна интерфейса строго для этого токена/актера
     Object.values(ui.windows).forEach(w => {
       const matchActor = w.actor && (
-        w.actor.id === this.actor.id ||
         w.actor.uuid === this.actor.uuid ||
-        w.actor.id === this.token?.id ||
-        w.actor.id === this.token?.actor?.id
+        (this.token && w.actor.token?.id === this.token.id)
       );
       if (matchActor && typeof w.render === 'function') {
         w.render(false);

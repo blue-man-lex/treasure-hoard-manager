@@ -145,9 +145,18 @@ export class ContainerInterface extends FormApplication {
     return buttons;
   }
 
+  /**
+   * Чтение флага THM с приоритетом TokenDocument -> Actor
+   */
+  _getContainerFlag(key) {
+    const tokenVal = this.actor.token?.getFlag?.(CONSTANTS.MODULE_NAME, key);
+    if (tokenVal !== undefined) return tokenVal;
+    return this.actor.getFlag?.(CONSTANTS.MODULE_NAME, key);
+  }
+
   getData() {
     // Получаем состояние запирания
-    const isLocked = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.locked') || false;
+    const isLocked = this._getContainerFlag('data.locked') || false;
 
     // Для игроков: если контейнер заперт - показываем пустой интерфейс
     if (!game.user.isGM && isLocked) {
@@ -173,11 +182,11 @@ export class ContainerInterface extends FormApplication {
 
     // Получаем список исключенных предметов
     const excludedIds = new Set(
-      this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.excludedItemIds') ||
-      this.actor.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds') || []
+      this._getContainerFlag('data.excludedItemIds') ||
+      this._getContainerFlag('excludedItemIds') || []
     );
-    const isCorpse = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'isCorpse') || false;
-    const hasConfiguredFlags = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'excludedItemIds') !== undefined;
+    const isCorpse = this._getContainerFlag('isCorpse') || false;
+    const hasConfiguredFlags = this._getContainerFlag('excludedItemIds') !== undefined;
 
     // Безопасное получение предметов с использованием фильтров адаптера
     const items = this.actor.items.contents
@@ -317,7 +326,7 @@ export class ContainerInterface extends FormApplication {
     if (this.tooltips) this.tooltips._removeTooltip();
 
     // Проверка на запертость для игроков
-    const isLocked = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.locked') || false;
+    const isLocked = this._getContainerFlag('data.locked') || false;
     if (isLocked && !game.user.isGM) {
       ui.notifications.warn('Сундук заперт!');
       return;
@@ -348,7 +357,7 @@ export class ContainerInterface extends FormApplication {
     if (this.tooltips) this.tooltips._removeTooltip();
 
     // Проверка на запертость для игроков
-    const isLocked = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.locked') || false;
+    const isLocked = this._getContainerFlag('data.locked') || false;
     if (isLocked && !game.user.isGM) {
       ui.notifications.warn('Сундук заперт!');
       return;
@@ -379,7 +388,7 @@ export class ContainerInterface extends FormApplication {
     if (this.tooltips) this.tooltips._removeTooltip();
 
     // Проверка на запертость для игроков
-    const isLocked = this.actor.getFlag(CONSTANTS.MODULE_NAME, 'data.locked') || false;
+    const isLocked = this._getContainerFlag('data.locked') || false;
     if (isLocked && !game.user.isGM) {
       ui.notifications.warn('Сундук заперт!');
       return;
@@ -463,9 +472,13 @@ export class ContainerInterface extends FormApplication {
     }
 
     try {
-      await this.actor.update({
+      const lockUpdate = {
         [`flags.${CONSTANTS.MODULE_NAME}.data.locked`]: isLocked
-      });
+      };
+      await this.actor.update(lockUpdate);
+      if (this.actor.token) {
+        await this.actor.token.update(lockUpdate);
+      }
 
       ui.notifications.info(`Сундук ${this.actor.name} ${isLocked ? 'заперт' : 'отперет'}`);
 

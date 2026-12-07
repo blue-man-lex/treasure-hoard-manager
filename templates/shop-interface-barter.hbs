@@ -61,18 +61,16 @@
           <div class="panel-controls">
             <select class="thm-select rarity-filter">
               <option value="" {{#if (eq rarityFilter "")}}selected{{/if}}>Все редкости</option>
-              <option value="common" {{#if (eq rarityFilter "common")}}selected{{/if}}>Обычные</option>
-              <option value="uncommon" {{#if (eq rarityFilter "uncommon")}}selected{{/if}}>Необычные</option>
-              <option value="rare" {{#if (eq rarityFilter "rare")}}selected{{/if}}>Редкие</option>
-              <option value="veryRare" {{#if (eq rarityFilter "veryRare")}}selected{{/if}}>Очень редкие</option>
-              <option value="legendary" {{#if (eq rarityFilter "legendary")}}selected{{/if}}>Легендарные</option>
+              {{#each rarityFilterOptions}}
+              <option value="{{value}}" {{#if (eq ../rarityFilter value)}}selected{{/if}}>{{label}}</option>
+              {{/each}}
             </select>
           </div>
         </div>
         
         <div class="inventory-grid">
           {{#each playerData.items}}
-          <div class="thm-item-slot rarity-{{this.rarityClass}} inventory-item" data-item-id="{{this._id}}" data-actor-id="{{../playerData.id}}" data-uuid="{{this.uuid}}">
+          <div class="thm-item-slot rarity-{{this.rarityClass}} inventory-item" data-rarity="{{this.rarityClass}}" data-item-id="{{this._id}}" data-actor-id="{{../playerData.id}}" data-uuid="{{this.uuid}}">
             <div class="thm-rarity-bg"></div>
             <img class="thm-item-icon" src="{{this.img}}" />
             {{#if (gt this.system.quantity 1)}}
@@ -99,7 +97,7 @@
         
         <div class="inventory-grid">
           {{#each shopData.inventory}}
-          <div class="thm-item-slot rarity-{{this.rarityClass}} inventory-item" data-item-id="{{this._id}}" data-actor-id="{{../shopData.id}}" data-uuid="{{this.uuid}}">
+          <div class="thm-item-slot rarity-{{this.rarityClass}} inventory-item" data-rarity="{{this.rarityClass}}" data-item-id="{{this._id}}" data-actor-id="{{../shopData.id}}" data-uuid="{{this.uuid}}">
             <div class="thm-rarity-bg"></div>
             <img class="thm-item-icon" src="{{this.img}}" />
             {{#if (gt this.system.quantity 1)}}

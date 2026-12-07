@@ -113,10 +113,10 @@
   margin: 0;
 }
 
-.inventory-grid {
+.thm-barter-window .inventory-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 4px;
+  gap: 6px;
   padding: 8px;
   overflow-y: auto;
   align-content: start;
@@ -352,34 +352,41 @@
   text-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
 }
 
-.item-rarity-badge.rarity-common {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.2);
+.thm-barter-window .item-rarity-badge.rarity-common {
+  color: #a0a0a0;
+  border-color: rgba(160, 160, 160, 0.35);
 }
 
-.item-rarity-badge.rarity-uncommon {
-  color: #4cd137;
-  border-color: rgba(76, 209, 55, 0.3);
+.thm-barter-window .item-rarity-badge.rarity-uncommon {
+  color: #45e64a;
+  border-color: rgba(69, 230, 74, 0.4);
 }
 
-.item-rarity-badge.rarity-rare {
-  color: #00a8ff;
-  border-color: rgba(0, 168, 255, 0.3);
+.thm-barter-window .item-rarity-badge.rarity-rare {
+  color: #00b0f0;
+  border-color: rgba(0, 176, 240, 0.4);
 }
 
-.item-rarity-badge.rarity-veryrare {
-  color: #9c88ff;
-  border-color: rgba(156, 136, 255, 0.3);
+.thm-barter-window .item-rarity-badge.rarity-veryrare,
+.thm-barter-window .item-rarity-badge.rarity-veryRare,
+.thm-barter-window .item-rarity-badge.rarity-very-rare {
+  color: #d02090;
+  border-color: rgba(208, 32, 144, 0.45);
 }
 
-.item-rarity-badge.rarity-legendary {
-  color: #fbc531;
-  border-color: rgba(251, 197, 49, 0.3);
+.thm-barter-window .item-rarity-badge.rarity-legendary {
+  color: #ffbf00;
+  border-color: rgba(255, 191, 0, 0.45);
 }
 
-.item-rarity-badge.rarity-artifact {
-  color: #e66767;
-  border-color: rgba(230, 103, 103, 0.3);
+.thm-barter-window .item-rarity-badge.rarity-artifact {
+  color: #ff4500;
+  border-color: rgba(255, 69, 0, 0.45);
+}
+
+.thm-barter-window .item-rarity-badge.rarity-varies {
+  color: #c9aa71;
+  border-color: rgba(201, 170, 113, 0.45);
 }
 
 .quantity-controls-group {
