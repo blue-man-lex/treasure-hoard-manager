@@ -162,8 +162,8 @@ export class ShopInterface extends FormApplication {
         currency: adapter.getActorCurrency(player),
         items: this.filterPlayerItems(playerItems.filter(i => (i.system?.quantity || 0) > 0))
       },
-      playerTotalValue: adapter.formatCurrencyHtml(playerTotalValue),
-      merchantTotalValue: adapter.formatCurrencyHtml(merchantTotalValue),
+      playerTotalValue: adapter.formatCurrencyHtml(playerTotalValue, this._getCurrencyDisplayOptions()),
+      merchantTotalValue: adapter.formatCurrencyHtml(merchantTotalValue, this._getCurrencyDisplayOptions()),
       currencyHtmlPlayer: adapter.formatCurrencyHtml(adapter.getActorCurrency(player)),
       currencyHtmlMerchant: adapter.formatCurrencyHtml(adapter.getActorCurrency(this.actor)),
       rarityFilter: this.rarityFilter,
@@ -540,15 +540,16 @@ export class ShopInterface extends FormApplication {
 
             let currentPrice = typeof itemData.system.price === 'number' ? itemData.system.price : (itemData.system.price.value || 0);
 
-            if (currentPrice === 0 && this.shopManager) {
+            if (currentPrice === 0 && this.shopManager?.mainManager?.systemAdapter) {
               const settings = this.getShopSettings();
               const priceMethod = settings.priceMethod || 'dmg';
-              const generatedPrice = await this.shopManager.generateItemPrice(itemData, priceMethod);
+              const generatedPrice = await this.shopManager.mainManager.systemAdapter.generateItemPrice(itemData, priceMethod, settings);
 
               if (typeof itemData.system.price === 'number') {
                 itemData.system.price = generatedPrice;
               } else {
                 itemData.system.price.value = generatedPrice;
+                itemData.system.price.denomination = 'gp';
               }
             }
 
@@ -958,8 +959,8 @@ export class ShopInterface extends FormApplication {
     const adapter = this.shopManager.mainManager.systemAdapter;
 
     // Обновляем значения в шапках зон
-    const playerHtml = adapter.formatCurrencyHtml(playerTotalAtoms);
-    const merchantHtml = adapter.formatCurrencyHtml(merchantTotalAtoms);
+    const playerHtml = adapter.formatCurrencyHtml(playerTotalAtoms, this._getCurrencyDisplayOptions());
+    const merchantHtml = adapter.formatCurrencyHtml(merchantTotalAtoms, this._getCurrencyDisplayOptions());
 
     const playerZone = $('.player-trade .zone-value');
     const merchantZone = $('.merchant-trade .zone-value');
@@ -980,23 +981,23 @@ export class ShopInterface extends FormApplication {
       balanceButton.removeClass('active-balance');
 
       if (merchantTotalAtoms > 0 && playerTotalAtoms > 0) {
-        balanceElement.html(`Покупка: <span style="color:#ff6b6b">-${adapter.formatCurrencyHtml(merchantTotalAtoms)}</span> | Продажа: <span style="color:#4cd137">+${adapter.formatCurrencyHtml(playerTotalAtoms)}</span>`);
+        balanceElement.html(`Покупка: <span style="color:#ff6b6b">-${adapter.formatCurrencyHtml(merchantTotalAtoms, this._getCurrencyDisplayOptions())}</span> | Продажа: <span style="color:#4cd137">+${adapter.formatCurrencyHtml(playerTotalAtoms, this._getCurrencyDisplayOptions())}</span>`);
         balanceElement.removeClass('positive negative');
         tradeButton.removeClass('disabled').prop('disabled', false);
       } else if (merchantTotalAtoms > 0) {
-        balanceElement.html(`К оплате: <span style="color:#ff6b6b">${adapter.formatCurrencyHtml(merchantTotalAtoms)}</span>`);
+        balanceElement.html(`К оплате: <span style="color:#ff6b6b">${adapter.formatCurrencyHtml(merchantTotalAtoms, this._getCurrencyDisplayOptions())}</span>`);
         if (Number(playerWalletAtoms) >= Number(merchantTotalAtoms)) {
           tradeButton.removeClass('disabled').prop('disabled', false);
         } else {
-          balanceElement.append(`<br><span style="color: #ff4444; font-size: 11px;">Не хватает ${adapter.formatCurrencyHtml(merchantTotalAtoms - playerWalletAtoms)}!</span>`);
+          balanceElement.append(`<br><span style="color: #ff4444; font-size: 11px;">Не хватает ${adapter.formatCurrencyHtml(merchantTotalAtoms - playerWalletAtoms, this._getCurrencyDisplayOptions())}!</span>`);
           tradeButton.addClass('disabled').prop('disabled', true);
         }
       } else if (playerTotalAtoms > 0) {
-        balanceElement.html(`Выручка: <span style="color:#4cd137">+${adapter.formatCurrencyHtml(playerTotalAtoms)}</span>`);
+        balanceElement.html(`Выручка: <span style="color:#4cd137">+${adapter.formatCurrencyHtml(playerTotalAtoms, this._getCurrencyDisplayOptions())}</span>`);
         if (!useNpcCurrency || Number(merchantWalletAtoms) >= Number(playerTotalAtoms)) {
           tradeButton.removeClass('disabled').prop('disabled', false);
         } else {
-          balanceElement.append(`<br><span style="color: #ff4444; font-size: 11px;">У торговца не хватает ${adapter.formatCurrencyHtml(playerTotalAtoms - merchantWalletAtoms)}!</span>`);
+          balanceElement.append(`<br><span style="color: #ff4444; font-size: 11px;">У торговца не хватает ${adapter.formatCurrencyHtml(playerTotalAtoms - merchantWalletAtoms, this._getCurrencyDisplayOptions())}!</span>`);
           tradeButton.addClass('disabled').prop('disabled', true);
         }
       } else {
@@ -1009,24 +1010,24 @@ export class ShopInterface extends FormApplication {
 
       if (playerTotalAtoms >= merchantTotalAtoms) {
         const profitAtoms = playerTotalAtoms - merchantTotalAtoms;
-        balanceElement.html(`С учетом бартера ваша выгода: ${adapter.formatCurrencyHtml(profitAtoms)}`);
+        balanceElement.html(`С учетом бартера ваша выгода: ${adapter.formatCurrencyHtml(profitAtoms, this._getCurrencyDisplayOptions())}`);
         balanceElement.removeClass('negative').addClass('positive');
 
         if (!useNpcCurrency || Number(merchantWalletAtoms) >= Number(profitAtoms)) {
           tradeButton.removeClass('disabled').prop('disabled', false);
         } else {
-          balanceElement.html(`У торговца не хватает: ${adapter.formatCurrencyHtml(profitAtoms - merchantWalletAtoms)}!`);
+          balanceElement.html(`У торговца не хватает: ${adapter.formatCurrencyHtml(profitAtoms - merchantWalletAtoms, this._getCurrencyDisplayOptions())}!`);
           tradeButton.addClass('disabled').prop('disabled', true);
         }
       } else {
         const deficitAtoms = merchantTotalAtoms - playerTotalAtoms;
-        balanceElement.html(`С учетом бартера доплатить: ${adapter.formatCurrencyHtml(deficitAtoms)}`);
+        balanceElement.html(`С учетом бартера доплатить: ${adapter.formatCurrencyHtml(deficitAtoms, this._getCurrencyDisplayOptions())}`);
         balanceElement.removeClass('positive').addClass('negative');
 
         if (Number(playerWalletAtoms) >= Number(deficitAtoms)) {
           tradeButton.removeClass('disabled').prop('disabled', false);
         } else {
-          balanceElement.html(`Вам не хватает: ${adapter.formatCurrencyHtml(deficitAtoms - playerWalletAtoms)}!`);
+          balanceElement.html(`Вам не хватает: ${adapter.formatCurrencyHtml(deficitAtoms - playerWalletAtoms, this._getCurrencyDisplayOptions())}!`);
           tradeButton.addClass('disabled').prop('disabled', true);
         }
       }
@@ -1152,9 +1153,9 @@ export class ShopInterface extends FormApplication {
           title: "Недостаточно средств у торговца",
           content: `
             <div style="text-align: center; padding: 10px;">
-              <p><strong>Торговцу не хватает ${adapter.formatCurrencyHtml(difference)} для завершения сделки!</strong></p>
+              <p><strong>Торговцу не хватает ${adapter.formatCurrencyHtml(difference, this._getCurrencyDisplayOptions())} для завершения сделки!</strong></p>
               <p>Вы можете принять сделку себе в убыток, чтобы торговец доплатил из своих средств.</p>
-              <p><strong>Вы получите: ${adapter.formatCurrencyHtml(this.calculatePlayerGain(playerValue, merchantValue))}</strong></p>
+              <p><strong>Вы получите: ${adapter.formatCurrencyHtml(this.calculatePlayerGain(playerValue, merchantValue), this._getCurrencyDisplayOptions())}</strong></p>
               <div style="margin-top: 15px;">
                 <button id="accept-loss" style="margin-right: 10px; background: #28a745; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;">
                   Принять убыток
@@ -1344,6 +1345,18 @@ export class ShopInterface extends FormApplication {
   }
 
   /**
+   * Опции отображения сумм (в меди) с учётом настроек магазина:
+   * без включённой платины/электрума сумма 3150 мм показывается как «31 зм 5 см», а не «3 пм 1 зм 1 эм».
+   */
+  _getCurrencyDisplayOptions() {
+    const settings = this.getShopSettings();
+    return {
+      allowPlatinum: settings.allowPlatinum === true,
+      allowElectrum: settings.allowElectrum === true
+    };
+  }
+
+  /**
    * Получение настроек магазина из флагов актера (Бронебойно)
    */
   getShopSettings() {
@@ -1421,7 +1434,7 @@ export class ShopInterface extends FormApplication {
     // Если есть переопределение цены (ручной ввод на столе)
     if (priceOverride !== null && priceOverride !== undefined && priceOverride !== '') {
       if (adapter.systemId === 'dnd5e') {
-        return Math.floor(Number(priceOverride) * 100);
+        return Math.round(Number(priceOverride) * 100);
       }
       return Number(priceOverride);
     }
@@ -1445,8 +1458,8 @@ export class ShopInterface extends FormApplication {
 
     if (adapter.systemId === 'dnd5e') {
       if (adapter && typeof adapter.getItemPrice === 'function') {
-        // getItemPrice для dnd5e возвращает gp
-        return value * 100; 
+        // getItemPrice для dnd5e возвращает gp; округляем до целой меди (0.29 * 100 = 28.999...)
+        return Math.round(value * 100); 
       }
       const rates = { pp: 1000, gp: 100, ep: 50, sp: 10, cp: 1 };
       const multiplier = rates[String(denom).toLowerCase()] || 100;
@@ -1480,7 +1493,11 @@ export class ShopInterface extends FormApplication {
     } else {
       const buyback = (settings.priceBuyback ?? 50) / 100;
       const sellModifier = settings.useReputation ? (1 / repModifier) : 1.0;
-      return Math.round(baseValAtoms * buyback * sellModifier);
+      const sellAtoms = Math.round(baseValAtoms * buyback * sellModifier);
+      // Защита от перепродажи (арбитража): торговец никогда не выкупает предмет дороже,
+      // чем сам продаёт его этому же игроку (с той же репутацией и наценкой)
+      const merchantAtoms = Math.round(baseValAtoms * ((settings.priceMarkup ?? 100) / 100) * repModifier);
+      return Math.max(0, Math.min(sellAtoms, merchantAtoms));
     }
   }
 
@@ -1579,7 +1596,7 @@ export class ShopInterface extends FormApplication {
     if (useNpcCurrency && differenceAtoms > 0) {
       const merchantWalletAtoms = adapter.convertCurrencyToAtoms(adapter.getActorCurrency(merchant));
       if (merchantWalletAtoms < differenceAtoms) {
-        ui.notifications.error(`У торговца недостаточно средств! Не хватает: ${adapter.formatCurrencyHtml(differenceAtoms - merchantWalletAtoms)}`);
+        ui.notifications.error(`У торговца недостаточно средств! Не хватает: ${adapter.formatCurrencyHtml(differenceAtoms - merchantWalletAtoms, this._getCurrencyDisplayOptions())}`);
         return false;
       }
     }
@@ -1678,8 +1695,11 @@ export class ShopInterface extends FormApplication {
       this.tooltipsNew.destroy();
     }
 
-    // Убираем класс активации стилей
-    document.body.classList.remove('thm-barter-window-active');
+    // Убираем класс активации стилей только если нет других открытых магазинов
+    const hasOtherShopWindow = Object.values(ui.windows || {}).some(w => w !== this && w instanceof ShopInterface && w.rendered);
+    if (!hasOtherShopWindow) {
+      document.body.classList.remove('thm-barter-window-active');
+    }
 
     // Вызываем родительский метод
     return await super.close(options);

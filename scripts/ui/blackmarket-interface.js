@@ -8,10 +8,9 @@ export class BlackMarketInterface extends FormApplication {
     this.timerInterval = null;
     this.tooltips = new ShopTooltipsNew(this);
 
-    // Слушаем обновления через сокеты для реактивного обновления интерфейса
-    Hooks.on("treasure-hoard-manager.updateHoard", (data) => {
-      if (data.actorUuid === this.actor.uuid || data.actorUuid === this.actor.token?.uuid) {
-        console.log("THM | Black Market refreshing due to socket update");
+    // Слушаем обновления через сокеты для реактивного обновления интерфейса (с сохранением ID для очистки в close)
+    this._updateHoardHookId = Hooks.on("treasure-hoard-manager.updateHoard", (data) => {
+      if (this.rendered && (data.actorUuid === this.actor.uuid || data.actorUuid === this.actor.token?.uuid)) {
         this.render(false);
       }
     });
@@ -154,9 +153,20 @@ export class BlackMarketInterface extends FormApplication {
   }
 
   async close(options = {}) {
-    document.body.classList.remove('thm-blackmarket-window-active');
-    if (this.timerInterval) clearInterval(this.timerInterval);
-    this.tooltips._hideTooltip(); // Скрываем если зависла
+    if (this._updateHoardHookId != null) {
+      Hooks.off("treasure-hoard-manager.updateHoard", this._updateHoardHookId);
+      this._updateHoardHookId = null;
+    }
+    const hasOtherBmWindow = Object.values(ui.windows || {}).some(w => w !== this && w instanceof BlackMarketInterface && w.rendered);
+    if (!hasOtherBmWindow) {
+      document.body.classList.remove('thm-blackmarket-window-active');
+    }
+    if (this.timerInterval) {
+      clearInterval(this.timerInterval);
+      this.timerInterval = null;
+    }
+    if (this.tooltips) this.tooltips.destroy();
+    if (this.activeTooltip) { this.activeTooltip.remove(); this.activeTooltip = null; }
     return super.close(options);
   }
 

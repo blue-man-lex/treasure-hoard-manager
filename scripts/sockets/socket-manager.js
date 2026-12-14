@@ -623,7 +623,11 @@ export class SocketManager {
       const isCorpse = this._getFlag(container, rawContainer, 'isCorpse') || false;
       const deleteEmptyCorpse = game.settings.get(CONSTANTS.MODULE_NAME, 'deleteEmptyCorpse');
       const containerSettings = this._getFlag(container, rawContainer, CONSTANTS.FLAGS.SETTINGS);
-      const shouldDelete = isCorpse ? deleteEmptyCorpse : (containerSettings?.general?.deleteWhenEmpty ?? false);
+      const containerData = this._getFlag(container, rawContainer, CONSTANTS.FLAGS.DATA);
+      const isDroppedPile = Boolean(containerData?.displayOne || this._getFlag(container, rawContainer, 'defaultLootActor'));
+      const shouldDelete = isCorpse
+        ? deleteEmptyCorpse
+        : (containerSettings?.general?.deleteWhenEmpty ?? containerSettings?.specific?.deleteWhenEmpty ?? containerData?.deleteWhenEmpty ?? isDroppedPile);
 
       if (!shouldDelete) return;
 
@@ -1032,9 +1036,60 @@ export class SocketManager {
    */
   async handleCreateLootPile(data) {
     try {
-      const { itemData, position, sceneId, userId } = data;
+      const { itemData, position, sceneId, userId, sourceItemUuid, dropQuantity } = data;
       if (!game.user.isGM) return;
-      await this.mainManager.createLootPileFromDrop(itemData, position, sceneId);
+
+      const adapter = this.mainManager.systemAdapter;
+      let sourceItem = null;
+      let currentQty = 1;
+      let actualDropQty = null;
+
+      // Если предмет сброшен из инвентаря актера — проверяем наличие, права и актуальное количество до создания лутбокса
+      if (sourceItemUuid) {
+        sourceItem = await fromUuid(sourceItemUuid);
+        const sourceActor = sourceItem?.parent;
+        const isActorParent = Boolean(
+          sourceActor && (sourceActor instanceof Actor || sourceActor.documentName === "Actor")
+        );
+
+        if (!sourceItem || !isActorParent) {
+          logger.warn(`THM Socket | Source item not found or not owned by an Actor: ${sourceItemUuid}`);
+          return;
+        }
+
+        const requestingUser = userId ? game.users.get(userId) : null;
+        const ownerLevel = CONST.DOCUMENT_OWNERSHIP_LEVELS?.OWNER ?? 3;
+        if (requestingUser && !requestingUser.isGM && !sourceActor.testUserPermission(requestingUser, ownerLevel)) {
+          logger.warn(`THM Socket | User ${requestingUser.name} lacks OWNER permission on ${sourceActor.name}`);
+          return;
+        }
+
+        currentQty = Number(adapter?.getItemQuantity?.(sourceItem) ?? 1) || 0;
+        if (currentQty <= 0) {
+          logger.warn(`THM Socket | Source item has zero quantity: ${sourceItemUuid}`);
+          return;
+        }
+
+        const requestedQty = Number(dropQuantity) || currentQty;
+        actualDropQty = Math.min(Math.max(1, Math.floor(requestedQty)), currentQty);
+
+        const quantityPath = (typeof adapter?.findQuantityPath === 'function'
+          ? adapter.findQuantityPath(sourceItem)
+          : adapter?.getQuantityPath?.()) || "system.quantity";
+        foundry.utils.setProperty(itemData, quantityPath, actualDropQty);
+      }
+
+      // Сначала создаем лутбокс на сцене; если возникнет ошибка — исходный предмет не пропадет
+      const tokenDocument = await this.mainManager.createLootPileFromDrop(itemData, position, sceneId);
+
+      // Только после успешного создания лутбокса удаляем или уменьшаем предмет у исходного актера
+      if (tokenDocument && sourceItem) {
+        if (actualDropQty >= currentQty) {
+          await sourceItem.delete();
+        } else {
+          await adapter.setItemQuantity(sourceItem, currentQty - actualDropQty);
+        }
+      }
     } catch (error) {
       logger.error('THM Socket | Error in handleCreateLootPile:', error);
     }

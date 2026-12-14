@@ -9,12 +9,16 @@ class ShopTooltipsNew {
     this.activeTooltip = null;
     this.activeItem = null;
     this.hideTimeout = null;
+    this._html = null;
+    this._destroyed = false;
   }
 
   /**
    * Инициализация новых подсказок
    */
   setupTooltips(html) {
+    this._destroyed = false;
+    this._html = html;
     // Проверяем, загружены ли стили несколькими способами
     const styleElement1 = document.querySelector('link[href*="shop-tooltips-new.css"]');
     const styleElement2 = document.querySelector('style[data-source*="shop-tooltips-new.css"]');
@@ -30,39 +34,45 @@ class ShopTooltipsNew {
     const selectors = '.inventory-item, .trade-item, .item-row, .exclusive-item-card, .inventory-item-slot';
 
     // Удаляем старые обработчики чтобы избежать дублирования
-    html.off('mouseenter', selectors);
-    html.off('mouseleave', selectors);
-    html.off('mousemove', selectors);
+    html.off('.thmTooltip');
     
     // Используем делегирование событий для динамических элементов
-    html.on('mouseenter', selectors, async (event) => {
+    html.on('mouseenter.thmTooltip', selectors, async (event) => {
       await this._showTooltip(event);
     });
 
-    html.on('mouseleave', selectors, (event) => {
+    html.on('mouseleave.thmTooltip', selectors, () => {
       this._hideTooltip();
     });
 
-    html.on('mousemove', selectors, (event) => {
+    html.on('mousemove.thmTooltip', selectors, (event) => {
       this._updateTooltipPosition(event);
     });
   }
 
   /**
-   * Ручная загрузка CSS стилей
+   * Ручная загрузка CSS стилей (с защитой от дублирования)
    */
   async _loadStylesManually() {
+    if (ShopTooltipsNew._loadingStyles || document.getElementById('thm-shop-tooltips-fallback-style')) return;
+    ShopTooltipsNew._loadingStyles = true;
     try {
-      const cssUrl = 'modules/treasure-hoard-manager/styles/shop-tooltips-new.css';
+      const activeTheme = game.THM?.activeTheme || game.modules.get('treasure-hoard-manager')?.activeTheme || 'fantasy';
+      const folder = activeTheme === 'cyberpunk' ? 'styles-CPR' : 'styles';
+      const cssUrl = `modules/treasure-hoard-manager/${folder}/shop-tooltips-new.css`;
       const response = await fetch(cssUrl);
       const cssText = await response.text();
+      if (document.getElementById('thm-shop-tooltips-fallback-style') || document.querySelector('link[href*="shop-tooltips-new.css"]')) return;
       
       const styleElement = document.createElement('style');
+      styleElement.id = 'thm-shop-tooltips-fallback-style';
       styleElement.textContent = cssText;
       styleElement.setAttribute('data-source', 'shop-tooltips-new.css');
       document.head.appendChild(styleElement);
     } catch (error) {
       // Silently fail - tooltips will work with inline styles
+    } finally {
+      ShopTooltipsNew._loadingStyles = false;
     }
   }
 
@@ -99,16 +109,19 @@ class ShopTooltipsNew {
     this.activeItem = itemId;
     const newTooltip = await this._createTooltip(item);
     
-    // Защита от гонки (если мышка уже ушла)
-    if (this.activeItem !== currentHoverId) return;
+    // Защита от гонки (если мышка уже ушла или окно закрыто)
+    if (this._destroyed || this.activeItem !== currentHoverId || !this.shopInterface?.rendered) return;
     
     this._removeTooltip();
+    this.activeItem = currentHoverId;
     this.activeTooltip = newTooltip;
     document.body.appendChild(this.activeTooltip);
     this._updateTooltipPosition(event);
     
     requestAnimationFrame(() => {
-      if (this.activeTooltip) this.activeTooltip.classList.add('active');
+      if (!this._destroyed && this.activeTooltip === newTooltip) {
+        this.activeTooltip.classList.add('active');
+      }
     });
   }
 
@@ -116,7 +129,8 @@ class ShopTooltipsNew {
    * Скрыть подсказку
    */
   _hideTooltip() {
-    if (!this.activeTooltip) return;
+    // Всегда сбрасываем activeItem даже если тултип еще грузится асинхронно
+    this.activeItem = null;
 
     // Отменяем задержку скрытия если есть
     if (this.hideTimeout) {
@@ -210,7 +224,7 @@ class ShopTooltipsNew {
     
     let enrichedDescription = "<i>Нет описания</i>";
     if (rawDescription) {
-      const textEnricher = foundry.applications?.ux?.TextEditor ?? TextEditor;
+      const textEnricher = foundry.applications?.ux?.TextEditor?.implementation ?? TextEditor;
       enrichedDescription = await textEnricher.enrichHTML(rawDescription, {
         async: true,
         secrets: false,
@@ -323,7 +337,12 @@ class ShopTooltipsNew {
    * Очистка при закрытии интерфейса
    */
   destroy() {
+    this._destroyed = true;
     this._removeTooltip();
+    if (this._html) {
+      this._html.off('.thmTooltip');
+      this._html = null;
+    }
   }
 }
 

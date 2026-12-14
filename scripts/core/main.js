@@ -459,25 +459,120 @@ export class TreasureHoardManager {
   }
 
   /**
+   * Диалог выбора количества предметов при сбросе стака на сцену
+   * @param {Item} item
+   * @param {number} maxQuantity
+   * @returns {Promise<number|null>} Выбранное количество или null при отмене
+   */
+  async _promptDropQuantity(item, maxQuantity) {
+    const rawName = item?.name || "Предмет";
+    const escapedName = foundry.utils?.escapeHTML ? foundry.utils.escapeHTML(rawName) : rawName;
+    const content = `
+      <div class="thm-drop-quantity-dialog">
+        <p style="margin: 0 0 8px;">Сколько <strong>${escapedName}</strong> сбросить на сцену? (в наличии: <strong>${maxQuantity}</strong>)</p>
+        <div class="form-group">
+          <label for="thm-drop-qty-input">Количество:</label>
+          <input id="thm-drop-qty-input" type="number" name="quantity" value="1" min="1" max="${maxQuantity}" step="1" autofocus />
+        </div>
+      </div>
+    `;
+
+    const clampQuantity = (rawValue) => {
+      const parsed = parseInt(rawValue, 10);
+      if (!Number.isFinite(parsed) || parsed < 1) return 1;
+      return Math.min(parsed, maxQuantity);
+    };
+
+    const DialogV2 = foundry.applications?.api?.DialogV2;
+    if (DialogV2?.wait) {
+      const result = await DialogV2.wait({
+        window: { title: "Сбросить предмет на сцену" },
+        content,
+        buttons: [
+          {
+            action: "drop",
+            label: "Сбросить",
+            icon: "fas fa-box-open",
+            default: true,
+            callback: (event, button, dialog) => {
+              const input = button?.form?.elements?.quantity ?? dialog?.element?.querySelector('input[name="quantity"]');
+              return clampQuantity(input?.value);
+            }
+          },
+          {
+            action: "all",
+            label: `Всё (${maxQuantity})`,
+            icon: "fas fa-layer-group",
+            callback: () => maxQuantity
+          },
+          {
+            action: "cancel",
+            label: "Отмена",
+            icon: "fas fa-times",
+            callback: () => null
+          }
+        ],
+        rejectClose: false
+      });
+      return typeof result === "number" ? result : null;
+    }
+
+    return new Promise((resolve) => {
+      let resolved = false;
+      const done = (value) => {
+        if (!resolved) {
+          resolved = true;
+          resolve(value);
+        }
+      };
+
+      new Dialog({
+        title: "Сбросить предмет на сцену",
+        content,
+        buttons: {
+          drop: {
+            icon: '<i class="fas fa-box-open"></i>',
+            label: "Сбросить",
+            callback: (html) => {
+              const val = html.find('input[name="quantity"]').val();
+              done(clampQuantity(val));
+            }
+          },
+          all: {
+            icon: '<i class="fas fa-layer-group"></i>',
+            label: `Всё (${maxQuantity})`,
+            callback: () => done(maxQuantity)
+          },
+          cancel: {
+            icon: '<i class="fas fa-times"></i>',
+            label: "Отмена",
+            callback: () => done(null)
+          }
+        },
+        default: "drop",
+        close: () => done(null)
+      }).render(true);
+    });
+  }
+
+  /**
    * Обработка дропа предметов на сцену
    */
   async handleCanvasDrop(canvas, dropData) {
-    console.log(`THM | Canvas drop detected:`, dropData);
-    
     // Работаем только с предметами
     if (dropData.type !== "Item") return;
-    
+
     try {
       // Получаем предмет из дроп данных
-      let item = await Item.implementation.fromDropData(dropData);
-      let itemData = item ? item.toObject() : false;
-      
+      const item = await Item.implementation.fromDropData(dropData);
+      const itemData = item ? item.toObject() : false;
+
       if (!itemData) {
         console.error("THM | Could not get item data from drop:", dropData);
         ui.notifications.error("Не удалось получить данные предмета");
         return;
       }
-      
+
       // Проверяем, есть ли под курсором токены
       let pos = { x: dropData.x, y: dropData.y };
       if (typeof canvas?.grid?.getTopLeftPoint === 'function') {
@@ -491,28 +586,64 @@ export class TreasureHoardManager {
       }
       const { x, y } = pos;
       const tokensAtLocation = this.getTokensAtLocation({ x, y });
-      
+
       if (tokensAtLocation.length) {
-        console.log("THM | Tokens found at drop location, not creating new pile");
         return; // Не создаем новую кучу если есть токены
       }
-      
+
+      // Определяем, перетащен ли предмет из инвентаря актера (а не из каталога предметов или компендиума)
+      const isFromActor = Boolean(
+        item?.parent && (item.parent instanceof Actor || item.parent.documentName === "Actor")
+      );
+
+      let sourceItemUuid = null;
+      let dropQuantity = null;
+
+      if (isFromActor) {
+        if (!game.user.isGM && !item.parent.isOwner) {
+          ui.notifications.warn("У вас нет прав изменять инвентарь этого персонажа");
+          return;
+        }
+
+        const adapter = this.systemAdapter;
+        const availableQuantity = Number(adapter?.getItemQuantity?.(item) ?? 1) || 1;
+        dropQuantity = availableQuantity;
+
+        if (availableQuantity > 1) {
+          const chosenQuantity = await this._promptDropQuantity(item, availableQuantity);
+          if (!chosenQuantity) return; // Пользователь отменил сброс
+          dropQuantity = chosenQuantity;
+        }
+
+        const quantityPath = (typeof adapter?.findQuantityPath === 'function'
+          ? adapter.findQuantityPath(item)
+          : adapter?.getQuantityPath?.()) || "system.quantity";
+        foundry.utils.setProperty(itemData, quantityPath, dropQuantity);
+
+        sourceItemUuid = item.uuid;
+      }
+
+      // Снимаем экипировку и привязку к сумке у сброшенного на сцену предмета
+      if (foundry.utils.getProperty(itemData, "system.equipped") === true) {
+        foundry.utils.setProperty(itemData, "system.equipped", false);
+      }
+      if (foundry.utils.getProperty(itemData, "system.container")) {
+        foundry.utils.setProperty(itemData, "system.container", null);
+      }
+
       // Готовим данные для сокета
       const dropDataForSocket = {
         itemData: itemData,
         position: { x, y },
         sceneId: canvas.scene.id,
-        userId: game.user.id
+        userId: game.user.id,
+        sourceItemUuid,
+        dropQuantity
       };
-      
-      // Выполняем через сокет (GM только)
-      if (game.user.isGM) {
-        await this.socketManager.executeAsGM(CONSTANTS.SOCKET_HOOKS.CREATE_LOOT_PILE, dropDataForSocket);
-      } else {
-        // Для игроков отправляем запрос GM
-        await this.socketManager.executeAsGM(CONSTANTS.SOCKET_HOOKS.CREATE_LOOT_PILE, dropDataForSocket);
-      }
-      
+
+      // Выполняем через сокет от лица GM
+      await this.socketManager.executeAsGM(CONSTANTS.SOCKET_HOOKS.CREATE_LOOT_PILE, dropDataForSocket);
+
     } catch (error) {
       console.error("THM | Error handling canvas drop:", error);
       ui.notifications.error("Ошибка при создании лутбокса");

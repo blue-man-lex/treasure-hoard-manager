@@ -24,6 +24,8 @@ export class ContainerInterface extends FormApplication {
 
 
   _loadCSS() {
+    // Не дублируем и не перебиваем стили, если основной загрузчик темы уже подключил их
+    if (document.getElementById('thm-style-container-interface-premium')) return;
     const cssId = 'thm-container-interface-css';
     let link = document.getElementById(cssId);
     if (!link) {
@@ -31,23 +33,28 @@ export class ContainerInterface extends FormApplication {
       link.id = cssId;
       link.rel = 'stylesheet';
       link.type = 'text/css';
+      const activeTheme = game.THM?.activeTheme || game.modules.get(CONSTANTS.MODULE_NAME)?.activeTheme || 'fantasy';
+      const folder = activeTheme === 'cyberpunk' ? 'styles-CPR' : 'styles';
+      const version = game.modules.get(CONSTANTS.MODULE_NAME)?.version || CONSTANTS.VERSION || '1.14.2';
+      link.href = `modules/${CONSTANTS.MODULE_NAME}/${folder}/container-interface-premium.css?v=${version}`;
       document.head.appendChild(link);
     }
-    const version = game.modules.get(CONSTANTS.MODULE_NAME)?.version || CONSTANTS.VERSION || '1.14.2';
-    link.href = `modules/${CONSTANTS.MODULE_NAME}/styles/container-interface-premium.css?v=${version}`;
   }
 
   /**
    * Загрузка новых чистых стилей подсказок
    */
   _loadTooltipCSS() {
+    if (document.getElementById('thm-style-container-tooltips-new')) return;
     const cssId = 'thm-container-tooltips-new-css';
     if (!document.getElementById(cssId)) {
       const link = document.createElement('link');
       link.id = cssId;
       link.rel = 'stylesheet';
       link.type = 'text/css';
-      link.href = `modules/${CONSTANTS.MODULE_NAME}/styles/container-tooltips-new.css`;
+      const activeTheme = game.THM?.activeTheme || game.modules.get(CONSTANTS.MODULE_NAME)?.activeTheme || 'fantasy';
+      const folder = activeTheme === 'cyberpunk' ? 'styles-CPR' : 'styles';
+      link.href = `modules/${CONSTANTS.MODULE_NAME}/${folder}/container-tooltips-new.css`;
       document.head.appendChild(link);
     }
   }
@@ -154,6 +161,37 @@ export class ContainerInterface extends FormApplication {
     return this.actor.getFlag?.(CONSTANTS.MODULE_NAME, key);
   }
 
+  /**
+   * Подбор изображения для шапки окна сундука/кучи:
+   * - для дропнутых на сцену предметов (куч): изображение предмета (текстура токена или иконка предмета);
+   * - для сундуков, сокровищниц и трупов: портрет актера (actor.img) с фоллбеком на текстуру токена и chest.svg.
+   */
+  _resolveHeaderImage(items = []) {
+    const isPlaceholder = (src) => !src || /mystery-man\.svg$/i.test(src);
+    const isGenericBag = (src) => isPlaceholder(src) || /(?:chest|item-bag)\.svg$/i.test(src);
+
+    const tokenSrc = this.actor.token?.texture?.src || "";
+    const actorImg = this.actor.img || "";
+    const protoSrc = this.actor.prototypeToken?.texture?.src || "";
+    const isDroppedPile = Boolean(
+      this._getContainerFlag('data.displayOne') ||
+      this._getContainerFlag('defaultLootActor')
+    );
+
+    if (isDroppedPile) {
+      if (!isGenericBag(tokenSrc)) return tokenSrc;
+      const firstItemImg = items[0]?.img || this.actor.items?.contents?.[0]?.img || "";
+      if (!isPlaceholder(firstItemImg)) return firstItemImg;
+      if (!isPlaceholder(actorImg)) return actorImg;
+      return "icons/svg/chest.svg";
+    }
+
+    if (!isPlaceholder(actorImg)) return actorImg;
+    if (!isPlaceholder(tokenSrc)) return tokenSrc;
+    if (!isPlaceholder(protoSrc)) return protoSrc;
+    return "icons/svg/chest.svg";
+  }
+
   getData() {
     // Получаем состояние запирания
     const isLocked = this._getContainerFlag('data.locked') || false;
@@ -162,6 +200,7 @@ export class ContainerInterface extends FormApplication {
     if (!game.user.isGM && isLocked) {
       return {
         actor: this.actor,
+        headerImg: this._resolveHeaderImage(),
         items: [], // Пустой список предметов
         currency: {}, // Пустая валюта
         hasCurrency: false,
@@ -237,6 +276,7 @@ export class ContainerInterface extends FormApplication {
 
     return {
       actor: this.actor,
+      headerImg: this._resolveHeaderImage(items),
       items: items,
       currency: currencyData,
       currencyHtml: currencyHtml,
@@ -449,8 +489,11 @@ export class ContainerInterface extends FormApplication {
       this.tooltips.destroy();
     }
 
-    // Удаляем класс с body при закрытии
-    document.body.classList.remove('thm-loot-window-active');
+    // Удаляем класс с body только если не осталось других открытых окон контейнеров
+    const hasOtherLootWindow = Object.values(ui.windows || {}).some(w => w !== this && w instanceof ContainerInterface && w.rendered);
+    if (!hasOtherLootWindow) {
+      document.body.classList.remove('thm-loot-window-active');
+    }
 
     // Очищаем timeout если есть
     if (this._renderTimeout) {

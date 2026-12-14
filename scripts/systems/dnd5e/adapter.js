@@ -21,6 +21,13 @@ export class Dnd5eAdapter extends SystemAdapter {
   }
 
   /**
+   * Установка количества предмета
+   */
+  async setItemQuantity(item, quantity) {
+    return item.update({ "system.quantity": quantity });
+  }
+
+  /**
    * Получение цены предмета в золотых монетах (gp) с учетом официальной деноминации D&D 5e
    * @param {Item} item
    * @returns {number} Цена в gp (например, 5 sp = 0.5 gp, 2 cp = 0.02 gp)
@@ -400,38 +407,17 @@ export class Dnd5eAdapter extends SystemAdapter {
    * Получение базовой цены предмета на основе типа и редкости
    */
   getBaseItemPrice(item) {
-    const rarityPrices = {
-      common: { min: 1, max: 50 },
-      uncommon: { min: 50, max: 200 },
-      rare: { min: 200, max: 1000 },
-      "very rare": { min: 1000, max: 5000 },
-      veryrare: { min: 1000, max: 5000 },
-      legendary: { min: 5000, max: 50000 },
-      artifact: { min: 25000, max: 100000 }
-    };
-
+    // Середина ценовой вилки редкости с учётом доли категории (те же правила, что и в generateItemPrice)
+    const bands = this.getRarityPriceBands();
     const rarityData = this.getItemRarityData(item);
-    const rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.value;
-    const priceRange = rarityPrices[rarity] || rarityPrices.common;
-
-    // Базовая цена в зависимости от типа предмета
-    let basePrice = 0;
-
-    switch (item.type) {
-      case "weapon":
-        basePrice = this.getWeaponPrice(item);
-        break;
-      case "equipment":
-        basePrice = this.getArmorPrice(item);
-        break;
-      case "consumable":
-        basePrice = this.getConsumablePrice(item);
-        break;
-      default:
-        basePrice = Math.floor((priceRange.min + priceRange.max) / 2);
-    }
-
-    return basePrice;
+    let rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.class;
+    rarity = String(rarity || 'common').toLowerCase().replace(/[\s_-]+/g, '');
+    const band = bands[rarity] || bands.common;
+    const factor = this.getPriceCategoryFactor(item);
+    return this._finalizePrice(((band.min + band.max) / 2) * factor, {}, {
+      min: band.min * factor,
+      max: band.max * factor
+    });
   }
 
   /**
@@ -551,6 +537,11 @@ export class Dnd5eAdapter extends SystemAdapter {
       nameLower.includes('кожа') ||
       nameLower.includes('ткань') ||
       nameLower.includes('слиток') ||
+      nameLower.includes('слитк') ||
+      nameLower.includes('сплав') ||
+      nameLower.includes('заготовк') ||
+      nameLower.includes('ingot') ||
+      /\bore\b/.test(nameLower) ||
       nameLower.includes('ингредиент') ||
       nameLower.includes('трава') ||
       nameLower.includes('уголь') ||
@@ -650,28 +641,30 @@ export class Dnd5eAdapter extends SystemAdapter {
     return {
       methods: ['dmg', 'xge'],
       tables: {
-        default: { common: 50, uncommon: 200, rare: 1000, veryrare: 5000, legendary: 25000 },
+        // Вилки синхронизированы с getRarityPriceBands() (единый источник цен)
+        default: { common: 25, uncommon: 75, rare: 175, veryrare: 375, legendary: 1250, artifact: 6000 },
         xge: {
-          common: '(1d6+1) * 10',
-          uncommon: '(1d6) * 100', 
-          rare: '2d10 * 1000',
-          veryrare: '(1d4+1) * 10000',
-          legendary: '2d6 * 25000',
-          artifact: '2d6 * 250000'
+          common: '5d10',
+          uncommon: '50 + 5d10',
+          rare: '100 + 3d50',
+          veryrare: '250 + 5d50',
+          legendary: '500 + 3d500',
+          artifact: '2000 + 4d2000'
         },
         dmg: {
-          common: [50, 100],
-          uncommon: [101, 500],
-          rare: [501, 1500],
-          veryrare: [1501, 8000],
-          legendary: [8001, 15000],
-          artifact: [200000, 1000000]
+          common: [1, 50],
+          uncommon: [51, 100],
+          rare: [101, 250],
+          veryrare: [251, 500],
+          legendary: [501, 2000],
+          artifact: [2001, 10000]
         },
+        // Доля от вилки теперь определяет getPriceCategoryFactor(): экипировка 100%, материалы 50%, боеприпасы 5%
         types: {
-          consumable: 0.5,
-          weapon: 1.2,
+          consumable: 1.0,
+          weapon: 1.0,
           equipment: 1.0,
-          loot: 0.7,
+          loot: 1.0,
           tool: 1.0
         }
       }
@@ -950,160 +943,150 @@ export class Dnd5eAdapter extends SystemAdapter {
   }
 
   /**
-   * Генерация цены предмета для D&D 5e с поддержкой категорий еды, сырья, руды, боеприпасов и живых разменных цен
+   * Ценовые вилки по редкости (в gp) для полноценных предметов:
+   * экипировка, оружие, доспехи, инструменты, зелья, свитки, самоцветы, произведения искусства.
+   * Используются и для метода диапазонов (DMG), и для метода кубиков (XGE) — бросок всегда укладывается в вилку.
    */
-  async generateItemPrice(item, method = 'dmg', specificSettings = {}) {
-    const rarityData = this.getItemRarityData(item);
-    const rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.class;
+  getRarityPriceBands() {
+    return {
+      common:    { min: 1,    max: 50,    dice: '5d10' },          // 5–50
+      uncommon:  { min: 51,   max: 100,   dice: '50 + 5d10' },     // 55–100
+      rare:      { min: 101,  max: 250,   dice: '100 + 3d50' },    // 103–250
+      veryrare:  { min: 251,  max: 500,   dice: '250 + 5d50' },    // 255–500
+      legendary: { min: 501,  max: 2000,  dice: '500 + 3d500' },   // 503–2000
+      artifact:  { min: 2001, max: 10000, dice: '2000 + 4d2000' }  // 2004–10000
+    };
+  }
+
+  /**
+   * Является ли предмет боеприпасом (стрелы, болты, пули, ядра)
+   */
+  isAmmo(item) {
+    if (!item) return false;
+    const itemType = item.type || '';
+    const subType = item.system?.type?.value || item.system?.consumableType || '';
+    if (itemType === 'consumable' && subType === 'ammo') return true;
+    // Оружие, доспехи, инструменты и контейнеры по названию не считаем боеприпасами («Лук стрелка» и т.п.)
+    if (['weapon', 'equipment', 'tool', 'container', 'backpack'].includes(itemType)) return false;
+    const nameLower = (item.name || '').toLowerCase();
+    return nameLower.includes('ядро') || nameLower.includes('стрел') ||
+      nameLower.includes('болт') || nameLower.includes('bullet') ||
+      nameLower.includes('arrow') || nameLower.includes('bolt') ||
+      nameLower.includes('снаряд');
+  }
+
+  /**
+   * Доля от ценовой вилки редкости в зависимости от категории предмета:
+   * - экипировка, оружие, зелья, свитки, самоцветы и прочее — 100% вилки;
+   * - сырьё и материалы (слитки, руда, шкуры, ткани, травы, товары) — 50% вилки;
+   * - боеприпасы (стек стрел, болтов, пуль) — 5% вилки.
+   */
+  getPriceCategoryFactor(item) {
+    if (!item) return 1;
     const itemType = item.type || 'loot';
     const subType = item.system?.type?.value || item.system?.consumableType || '';
 
-    // 1. Провиант / Еда / Напитки (consumable.food или по распознаванию)
+    if (this.isAmmo(item)) return 0.05;
+    if (subType === 'gem' || subType === 'art' || (itemType === 'loot' && this.isGem(item))) return 1;
+    if (['material', 'resource', 'trade', 'junk'].includes(subType)) return 0.5;
+    if (itemType === 'loot' && this.isMaterial(item)) return 0.5;
+    return 1;
+  }
+
+  /**
+   * Генерация цены предмета для D&D 5e.
+   * Еда — по своей таблице; всё остальное — строго внутри ценовой вилки редкости с учётом доли категории.
+   * @returns {Promise<number>} Цена в gp (может содержать серебро и медь, например 31.5 = 31 зм 5 см)
+   */
+  async generateItemPrice(item, method = 'dmg', specificSettings = {}) {
+    const rarityData = this.getItemRarityData(item);
+    let rarity = rarityData.class === 'varies' ? (rarityData.rarities[0] || 'common') : rarityData.class;
+    rarity = String(rarity || 'common').toLowerCase().replace(/[\s_-]+/g, '');
+    const subType = item.system?.type?.value || item.system?.consumableType || '';
+
+    // 1. Провиант / Еда / Напитки — собственная таблица (настроена ранее и работает корректно)
     if (this.isFood(item) || subType === 'food') {
       const foodPrices = {
-        common: [0.02, 0.5],   // 2 cp - 5 sp (хлеб, сыр, эль, рацион на день)
-        uncommon: [0.5, 3],    // 5 sp - 3 gp (хорошая трапеза, выдержанное вино)
-        rare: [3, 15],         // 3 gp - 15 gp (экзотический пир, редкий ликер)
+        common: [0.02, 0.5],   // 2 мм - 5 см (хлеб, сыр, эль, рацион на день)
+        uncommon: [0.5, 3],    // 5 см - 3 зм (хорошая трапеза, выдержанное вино)
+        rare: [3, 15],         // 3 - 15 зм (экзотический пир, редкий ликер)
         veryrare: [15, 50],
         legendary: [50, 200]
       };
       const range = foodPrices[rarity] || foodPrices.common;
       const rawPrice = Math.random() * (range[1] - range[0]) + range[0];
-      return this._finalizePrice(rawPrice, specificSettings);
+      return this._finalizePrice(rawPrice, specificSettings, { min: range[0], max: range[1] });
     }
 
-    // 2. Боеприпасы (consumable.ammo)
-    const nameLower = (item.name || '').toLowerCase();
-    const isAmmo = (itemType === 'consumable' && subType === 'ammo') ||
-      nameLower.includes('ядро') || nameLower.includes('стрел') ||
-      nameLower.includes('болт') || nameLower.includes('bullet') ||
-      nameLower.includes('arrow') || nameLower.includes('bolt') ||
-      nameLower.includes('снаряд');
+    // 2. Все остальные предметы — по ценовой вилке редкости
+    const bands = this.getRarityPriceBands();
+    const band = bands[rarity] || bands.common;
+    const factor = this.getPriceCategoryFactor(item);
 
-    if (isAmmo) {
-      const ammoPrices = {
-        common: [0.05, 1],    // 5 cp - 1 gp (пачка обычных стрел, болтов, пуль)
-        uncommon: [2, 10],    // серебряные / особые
-        rare: [20, 100],
-        veryrare: [100, 500],
-        legendary: [500, 2000]
-      };
-      const range = ammoPrices[rarity] || ammoPrices.common;
-      const rawPrice = Math.random() * (range[1] - range[0]) + range[0];
-      return this._finalizePrice(rawPrice, specificSettings);
-    }
-
-    // 3. Сырье, ремесло, товары и мусор (Loot: material, resource, trade, junk)
-    if (itemType === 'loot') {
-      if (['material', 'resource', 'trade', 'junk'].includes(subType) || this.isMaterial(item)) {
-        const materialPrices = {
-          common: [0.05, 2],    // 5 cp - 2 gp (железная руда, уголь, мука, лен, медный слиток)
-          uncommon: [5, 25],    // серебряный слиток, редкие травы
-          rare: [50, 150],      // золотой слиток, адамантин, шкура виверны
-          veryrare: [200, 800],
-          legendary: [1000, 5000]
-        };
-        const range = materialPrices[rarity] || materialPrices.common;
-        const rawPrice = Math.random() * (range[1] - range[0]) + range[0];
-        return this._finalizePrice(rawPrice, specificSettings);
-      }
-
-      if (subType === 'gem' || this.isGem(item)) {
-        const gemValues = {
-          common: 10,
-          uncommon: 50,
-          rare: 100,
-          veryrare: 500,
-          legendary: 1000
-        };
-        const gemBase = gemValues[rarity] || 10;
-        return this._finalizePrice(gemBase, specificSettings);
-      }
-
-      if (subType === 'art') {
-        const artValues = {
-          common: 25,
-          uncommon: 250,
-          rare: 750,
-          veryrare: 2500,
-          legendary: 7500
-        };
-        const artBase = artValues[rarity] || 25;
-        return this._finalizePrice(artBase, specificSettings);
-      }
-    }
-
-    // 4. Обычные таблицы цен (DMG / XGE) для магических предметов, снаряжения и оружия
-    const pricingConfig = this.getPricingConfig();
-    const tables = pricingConfig.tables;
-    const priceTable = tables[method] || tables.dmg;
-    const priceData = priceTable[rarity] || priceTable.common;
-
-    if (!priceData) return 50;
-
-    let basePrice = 0;
-
-    if (method === 'xge' && typeof priceData === 'string') {
-      try {
-        if (typeof Roll !== 'undefined') {
-          const roll = new Roll(priceData);
-          const evaluated = await roll.evaluate({ async: true });
-          basePrice = evaluated.total ?? roll.total ?? 100;
-        } else {
-          basePrice = this._evaluateDiceFormula(priceData);
-        }
-      } catch (error) {
-        console.warn(`THM Adapter | XGE roll failed for ${item.name}:`, error);
-        basePrice = this._evaluateDiceFormula(priceData);
-      }
+    let basePrice;
+    if (method === 'xge') {
+      basePrice = await this._rollPriceDice(band.dice);
     } else {
-      if (Array.isArray(priceData) && priceData.length >= 2) {
-        const [min, max] = priceData;
-        basePrice = Math.floor(Math.random() * (max - min + 1)) + min;
-      } else {
-        basePrice = typeof priceData === 'number' ? priceData : 100;
-      }
+      basePrice = band.min + Math.random() * (band.max - band.min);
     }
 
-    // Применяем множитель типа предмета
-    const typeMultiplier = tables.types[itemType] || 1.0;
-    let finalMultiplier = typeMultiplier;
-    if (this.isPotion(item) || this.isScroll(item)) {
-      finalMultiplier *= 0.8;
-    }
+    // Страховка: результат всегда внутри вилки редкости
+    basePrice = Math.min(band.max, Math.max(band.min, Number(basePrice) || band.min));
 
-    const calculatedPrice = basePrice * finalMultiplier;
-    return this._finalizePrice(calculatedPrice, specificSettings);
+    return this._finalizePrice(basePrice * factor, specificSettings, {
+      min: band.min * factor,
+      max: band.max * factor
+    });
   }
 
   /**
-   * Финализация цены с поддержкой "живых" разменных цен (detailedPrices)
+   * Бросок формулы цены через Roll Foundry (с безопасным запасным вычислением)
    */
-  _finalizePrice(price, specificSettings = {}) {
+  async _rollPriceDice(formula) {
+    try {
+      if (typeof Roll !== 'undefined') {
+        const roll = await new Roll(formula).evaluate();
+        if (Number.isFinite(roll.total)) return roll.total;
+      }
+    } catch (error) {
+      console.warn(`THM Adapter | Price roll failed for "${formula}":`, error);
+    }
+    return this._evaluateDiceFormula(formula);
+  }
+
+  /**
+   * Финализация цены: округление и зажим в границы вилки.
+   * - Обычный режим: от 10 зм — целые золотые, от 1 зм — шаг 5 см, меньше 1 зм — шаг 5 мм.
+   * - «Живые (разменные) цены» (detailedPrices): золото + случайные серебро и медь (например 31 зм 5 см 3 мм).
+   * Все вычисления ведутся в меди (целые числа), чтобы не терять монеты на дробях.
+   */
+  _finalizePrice(price, specificSettings = {}, bounds = null) {
+    const value = Math.max(0, Number(price) || 0);
+    const minAtoms = bounds ? Math.max(1, Math.ceil(bounds.min * 100 - 1e-6)) : 1;
+    const maxAtoms = bounds ? Math.max(minAtoms, Math.floor(bounds.max * 100 + 1e-6)) : Number.MAX_SAFE_INTEGER;
+
+    let atoms;
+    let step;
     if (specificSettings?.detailedPrices) {
-      if (price >= 5) {
-        const sp = Math.floor(Math.random() * 9 + 1);
-        const cp = Math.floor(Math.random() * 9 + 1);
-        const base = Math.floor(price) - 1;
-        return Math.round((base + (sp * 0.1) + (cp * 0.01)) * 100) / 100;
-      } else if (price >= 1) {
-        const sp = Math.floor(Math.random() * 8 + 1);
-        const cp = Math.floor(Math.random() * 9 + 1);
-        return Math.round((Math.floor(price) + (sp * 0.1) + (cp * 0.01)) * 100) / 100;
+      step = 1;
+      if (value >= 1) {
+        const sp = Math.floor(Math.random() * 10);
+        const cp = Math.floor(Math.random() * 10);
+        atoms = Math.floor(value) * 100 + sp * 10 + cp;
       } else {
-        const cp = Math.floor(Math.random() * 9 + 1);
-        const sp = Math.floor(price * 10);
-        return Math.max(0.01, Math.round((sp * 0.1 + cp * 0.01) * 100) / 100);
+        atoms = Math.round(value * 100);
       }
     } else {
-      if (price >= 10) {
-        return Math.round(price);
-      } else if (price >= 1) {
-        return Math.round(price * 2) / 2;
-      } else {
-        return Math.max(0.01, Math.round(price * 20) / 20);
-      }
+      step = value >= 10 ? 100 : (value >= 1 ? 50 : 5);
+      atoms = Math.round((value * 100) / step) * step;
     }
+
+    if (atoms < minAtoms) atoms = Math.ceil(minAtoms / step) * step;
+    if (atoms > maxAtoms) atoms = Math.floor(maxAtoms / step) * step;
+    if (atoms < minAtoms) atoms = minAtoms;
+    atoms = Math.max(1, atoms);
+
+    return atoms / 100;
   }
 
   /**

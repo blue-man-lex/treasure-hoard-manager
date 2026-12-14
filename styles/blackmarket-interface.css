@@ -2,7 +2,7 @@
  * Treasure Hoard Manager - Black Market Interface (Refactored)
  */
 
-.blackmarket-content {
+.thm-blackmarket-window .blackmarket-content {
   display: flex;
   flex-direction: row;
   gap: 15px;
@@ -11,7 +11,7 @@
   overflow: hidden;
 }
 
-.services-column {
+.thm-blackmarket-window .services-column {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -21,7 +21,7 @@
   padding: 15px;
 }
 
-.section-title {
+.thm-blackmarket-window .section-title {
   font-family: var(--thm-font-fancy);
   color: var(--thm-border-gold);
   border-bottom: 1px solid var(--thm-border-gold-low);
@@ -31,7 +31,7 @@
   letter-spacing: 2px;
 }
 
-.services-grid {
+.thm-blackmarket-window .services-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 15px;
@@ -40,22 +40,22 @@
 }
 
 /* 3D Flip Card System */
-.service-card {
+.thm-blackmarket-window .service-card {
   perspective: 1000px;
   height: 220px;
   cursor: pointer;
 }
 
-.service-card-inner {
+.thm-blackmarket-window .service-card-inner {
   position: relative;
   width: 100%; height: 100%;
   transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
   transform-style: preserve-3d;
 }
 
-.service-card:hover .service-card-inner { transform: rotateY(180deg); }
+.thm-blackmarket-window .service-card:hover .service-card-inner { transform: rotateY(180deg); }
 
-.service-front, .service-back {
+.thm-blackmarket-window .service-front, .thm-blackmarket-window .service-back {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
@@ -64,14 +64,14 @@
   overflow: hidden;
 }
 
-.service-front {
+.thm-blackmarket-window .service-front {
   background: linear-gradient(180deg, transparent, rgba(0,0,0,0.8)), #111;
   background-size: cover;
   display: flex; flex-direction: column; justify-content: flex-end;
   padding: 15px;
 }
 
-.service-back {
+.thm-blackmarket-window .service-back {
   background: var(--thm-bg-secondary);
   transform: rotateY(180deg);
   display: flex; flex-direction: column; justify-content: space-between;
@@ -79,13 +79,13 @@
   text-align: center;
 }
 
-.service-icon {
+.thm-blackmarket-window .service-icon {
   position: absolute; top: 15px; right: 15px;
   font-size: 24px; color: var(--thm-border-gold);
 }
 
 /* Exclusive Column */
-.exclusive-column {
+.thm-blackmarket-window .exclusive-column {
   width: 260px;
   background: rgba(0,0,0,0.4);
   border: 1px solid var(--thm-border-gold);
@@ -94,9 +94,9 @@
   display: flex; flex-direction: column; align-items: center;
 }
 
-.exclusive-timer { width: 100%; margin-bottom: 15px; }
+.thm-blackmarket-window .exclusive-timer { width: 100%; margin-bottom: 15px; }
 
-.timer-display {
+.thm-blackmarket-window .timer-display {
   background: rgba(196, 78, 78, 0.1);
   border: 1px solid var(--thm-accent-red);
   color: #ff6b6b;
@@ -104,12 +104,12 @@
   font-size: 13px; font-weight: bold; text-align: center;
 }
 
-.exclusive-item {
+.thm-blackmarket-window .exclusive-item {
   display: flex; flex-direction: column; align-items: center;
   gap: 20px; width: 100%;
 }
 
-.exclusive-price-badge {
+.thm-blackmarket-window .exclusive-price-badge {
   margin-top: -10px;
   background: #0b0b0b;
   border: 1px solid var(--thm-border-gold);
@@ -126,7 +126,7 @@
   white-space: nowrap;
 }
 
-.service-bought-status {
+.thm-blackmarket-window .service-bought-status {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -140,13 +140,13 @@
   text-shadow: 0 0 10px rgba(46, 204, 113, 0.4);
 }
 
-.service-bought-status i {
+.thm-blackmarket-window .service-bought-status i {
   font-size: 2.5em;
   filter: drop-shadow(0 0 5px rgba(46, 204, 113, 0.6));
   margin-bottom: 5px;
 }
 
 /* Принудительный разворот карточки если куплено (опционально, но помогает видеть статус) */
-.service-card.is-bought .service-card-inner {
+.thm-blackmarket-window .service-card.is-bought .service-card-inner {
   transform: rotateY(180deg);
 }

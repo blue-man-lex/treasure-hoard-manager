@@ -348,7 +348,7 @@ export class TradeInterface extends Application {
    * Показ модального окна выбора количества
    */
   _showQuantityModal(itemData, playerSide, maxQuantity, callback) {
-    const modal = $('.quantity-modal');
+    const modal = this.element.find('.quantity-modal');
     this._modalCallback = callback;
 
     modal.find('#modalItemImage').attr('src', itemData.img);
@@ -484,7 +484,10 @@ export class TradeInterface extends Application {
   /** @override */
   async close(options = {}) {
     if (this.tooltips) this.tooltips.destroy();
-    document.body.classList.remove('thm-trade-window-active');
+    const hasOtherTradeWindow = Object.values(ui.windows || {}).some(w => w !== this && w instanceof TradeInterface && w.rendered);
+    if (!hasOtherTradeWindow) {
+      document.body.classList.remove('thm-trade-window-active');
+    }
     await super.close(options);
   }
 }

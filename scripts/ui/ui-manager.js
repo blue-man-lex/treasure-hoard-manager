@@ -535,7 +535,9 @@ export class UIManager {
    * Регистрация стилей
    */
   registerStyles() {
+    if (document.getElementById('thm-ui-manager-styles')) return;
     const style = document.createElement('style');
+    style.id = 'thm-ui-manager-styles';
     style.textContent = `
       .thm-hud-container {
         display: flex;

@@ -668,12 +668,16 @@ export class TreasureHoardConfig extends FormApplication {
     };
     Hooks.on('updateActor', this.adaptiveUpdateHandler);
 
-    // Также обновляем при входе игрока в игру
-    Hooks.on('userConnected', (user) => {
+    // Также обновляем при входе игрока в игру (без накопления дублей хука)
+    if (this.adaptiveUserConnectedHandler) {
+      Hooks.off('userConnected', this.adaptiveUserConnectedHandler);
+    }
+    this.adaptiveUserConnectedHandler = (user) => {
       if (user.character && user.character.hasPlayerOwner) {
         this.updateShopInventory(user.character, settings);
       }
-    });
+    };
+    Hooks.on('userConnected', this.adaptiveUserConnectedHandler);
   }
 
   async updateShopInventory(actor, settings) {

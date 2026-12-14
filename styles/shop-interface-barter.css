@@ -2,7 +2,7 @@
  * Treasure Hoard Manager - Barter Interface Styles (Ultra-Compact V2.5)
  */
 
-.barter-main-panel {
+.thm-barter-window .barter-main-panel {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -10,7 +10,7 @@
 }
 
 /* ШАПКА */
-.barter-header {
+.thm-barter-window .barter-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -21,25 +21,25 @@
   min-height: 70px;
 }
 
-.participant {
+.thm-barter-window .participant {
   display: flex;
   align-items: center;
   gap: 10px;
   flex: 0 1 45%;
 }
 
-.participant.merchant {
+.thm-barter-window .participant.merchant {
   flex-direction: row-reverse;
   text-align: right;
 }
 
-.participant-name {
+.thm-barter-window .participant-name {
   margin: 0;
   font-size: 15px;
   font-weight: bold;
 }
 
-.header-center {
+.thm-barter-window .header-center {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -74,13 +74,13 @@
   vertical-align: middle;
 }
 
-.exchange-icon {
+.thm-barter-window .exchange-icon {
   font-size: 16px;
   color: var(--thm-border-gold);
 }
 
 /* КОНТЕНТ */
-.barter-content {
+.thm-barter-window .barter-content {
   display: flex;
   gap: 12px;
   padding: 0 20px 10px 20px;
@@ -88,7 +88,7 @@
   overflow: hidden;
 }
 
-.inventory-panel {
+.thm-barter-window .inventory-panel {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -98,7 +98,7 @@
   overflow: hidden;
 }
 
-.panel-header {
+.thm-barter-window .panel-header {
   padding: 6px 12px;
   background: rgba(0, 0, 0, 0.3);
   border-bottom: 1px solid var(--thm-border-gold-low);
@@ -107,7 +107,7 @@
   align-items: center;
 }
 
-.panel-title {
+.thm-barter-window .panel-title {
   font-size: 12px;
   text-transform: uppercase;
   margin: 0;
@@ -123,19 +123,19 @@
 }
 
 /* ФУТЕР (ЗОНА СДЕЛКИ) */
-.barter-trade-panel {
+.thm-barter-window .barter-trade-panel {
   background: rgba(0, 0, 0, 0.4);
   border-top: 1px solid var(--thm-border-gold);
   padding: 10px 20px;
 }
 
-.trade-zones {
+.thm-barter-window .trade-zones {
   display: flex;
   gap: 12px;
   margin-bottom: 5px;
 }
 
-.trade-zone {
+.thm-barter-window .trade-zone {
   flex: 1;
   background: rgba(0, 0, 0, 0.2);
   border: 1px solid var(--thm-border-gold-low);
@@ -144,7 +144,7 @@
   min-height: 64px;
 }
 
-.zone-header {
+.thm-barter-window .zone-header {
   display: flex;
   justify-content: space-between;
   border-bottom: 1px solid var(--thm-border-gold-low);
@@ -152,19 +152,19 @@
   margin-bottom: 6px;
 }
 
-.zone-header h3 {
+.thm-barter-window .zone-header h3 {
   margin: 0;
   font-size: 10px;
   color: var(--thm-text-muted);
 }
 
-.trade-items {
+.thm-barter-window .trade-items {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.balance-info, .zone-value, .currency-requirements {
+.thm-barter-window .balance-info, .thm-barter-window .zone-value, .thm-barter-window .currency-requirements {
   display: flex !important;
   flex-direction: row !important;
   flex-wrap: wrap !important;
@@ -173,40 +173,40 @@
 }
 
 /* УПРАВЛЕНИЕ */
-.trade-controls {
+.thm-barter-window .trade-controls {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.balance-amount {
+.thm-barter-window .balance-amount {
   font-size: 14px;
   font-weight: bold;
   transition: color 0.3s;
 }
 
-.balance-amount.positive {
+.thm-barter-window .balance-amount.positive {
   color: #2ecc71 !important;
   text-shadow: 0 0 10px rgba(46, 204, 113, 0.3);
 }
 
-.balance-amount.negative {
+.thm-barter-window .balance-amount.negative {
   color: #e74c3c !important;
   text-shadow: 0 0 10px rgba(231, 76, 60, 0.3);
 }
 
-.trade-buttons {
+.thm-barter-window .trade-buttons {
   display: flex;
   gap: 6px;
 }
 
-.trade-buttons .thm-btn {
+.thm-barter-window .trade-buttons .thm-btn {
   min-width: 100px;
   padding: 4px 10px !important;
   font-size: 12px;
 }
 
-.trade-item-remove {
+.thm-barter-window .trade-item-remove {
   position: absolute;
   top: -4px;
   right: -4px;
@@ -226,13 +226,13 @@
   z-index: 10;
 }
 
-.thm-item-slot:hover .trade-item-remove {
+.thm-barter-window .thm-item-slot:hover .trade-item-remove {
   opacity: 1;
 }
 
 /* МОДАЛЬНОЕ ОКНО ВЫБОРА КОЛИЧЕСТВА (ULTRA-COMPACT) */
 /* ПРЕМИАЛЬНАЯ МОДАЛКА ВЫБОРА КОЛИЧЕСТВА */
-.quantity-modal {
+.thm-barter-window .quantity-modal {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.85);
@@ -243,11 +243,11 @@
   backdrop-filter: blur(8px);
 }
 
-.quantity-modal.active {
+.thm-barter-window .quantity-modal.active {
   display: flex;
 }
 
-.modal-content {
+.thm-barter-window .modal-content {
   background: #1a1a1a;
   border: 1px solid var(--thm-border-gold);
   border-radius: 12px;
@@ -269,7 +269,7 @@
   }
 }
 
-.modal-header {
+.thm-barter-window .modal-header {
   padding: 15px 20px;
   background: rgba(0, 0, 0, 0.5);
   display: flex;
@@ -278,7 +278,7 @@
   border-bottom: 1px solid rgba(255, 215, 0, 0.1);
 }
 
-.header-title {
+.thm-barter-window .header-title {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -288,7 +288,7 @@
   letter-spacing: 1px;
 }
 
-.modal-close {
+.thm-barter-window .modal-close {
   background: none;
   border: none;
   color: #888;
@@ -297,18 +297,18 @@
   transition: color 0.2s;
 }
 
-.modal-close:hover {
+.thm-barter-window .modal-close:hover {
   color: #fff;
 }
 
-.modal-body {
+.thm-barter-window .modal-body {
   padding: 25px;
   display: flex;
   flex-direction: column;
   gap: 25px;
 }
 
-.item-preview-card {
+.thm-barter-window .item-preview-card {
   display: flex;
   align-items: center;
   gap: 20px;
@@ -318,13 +318,13 @@
   border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.preview-image {
+.thm-barter-window .preview-image {
   flex-shrink: 0;
   width: 64px;
   height: 64px;
 }
 
-.preview-image img {
+.thm-barter-window .preview-image img {
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -334,13 +334,13 @@
   background: rgba(0, 0, 0, 0.2);
 }
 
-.preview-info h4 {
+.thm-barter-window .preview-info h4 {
   margin: 0 0 5px 0;
   font-size: 16px;
   color: #fff;
 }
 
-.item-rarity-badge {
+.thm-barter-window .item-rarity-badge {
   font-size: 10px;
   font-weight: bold;
   padding: 2px 8px;
@@ -389,20 +389,20 @@
   border-color: rgba(201, 170, 113, 0.45);
 }
 
-.quantity-controls-group {
+.thm-barter-window .quantity-controls-group {
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
-.input-stepper {
+.thm-barter-window .input-stepper {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 15px;
 }
 
-.step-btn {
+.thm-barter-window .step-btn {
   width: 44px;
   height: 44px;
   border-radius: 10px;
@@ -414,13 +414,13 @@
   transition: all 0.2s;
 }
 
-.step-btn:hover {
+.thm-barter-window .step-btn:hover {
   border-color: var(--thm-border-gold);
   color: var(--thm-accent-gold);
   transform: translateY(-2px);
 }
 
-#quantityInput {
+.thm-barter-window #quantityInput {
   width: 80px;
   height: 44px;
   text-align: center;
@@ -433,12 +433,12 @@
   box-shadow: inset 0 0 10px rgba(255, 215, 0, 0.1);
 }
 
-.slider-container {
+.thm-barter-window .slider-container {
   padding: 0 5px;
   position: relative;
 }
 
-#quantitySlider {
+.thm-barter-window #quantitySlider {
   width: 100%;
   height: 8px;
   background: #000;
@@ -450,7 +450,7 @@
   z-index: 2;
 }
 
-#quantitySlider::-webkit-slider-thumb {
+.thm-barter-window #quantitySlider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 24px;
   height: 24px;
@@ -462,16 +462,16 @@
   transition: transform 0.1s;
 }
 
-#quantitySlider::-webkit-slider-thumb:hover {
+.thm-barter-window #quantitySlider::-webkit-slider-thumb:hover {
   transform: scale(1.1);
 }
 
-.modal-actions {
+.thm-barter-window .modal-actions {
   display: flex;
   gap: 15px;
 }
 
-.modal-actions button {
+.thm-barter-window .modal-actions button {
   flex: 1;
   padding: 14px;
   border-radius: 8px;
@@ -483,29 +483,29 @@
   border: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.confirm-btn {
+.thm-barter-window .confirm-btn {
   background: var(--thm-accent-gold) !important;
   color: #000 !important;
 }
 
-.confirm-btn:hover {
+.thm-barter-window .confirm-btn:hover {
   filter: brightness(1.1);
   box-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
   transform: translateY(-2px);
 }
 
-.cancel-btn {
+.thm-barter-window .cancel-btn {
   background: rgba(255, 255, 255, 0.05) !important;
   color: #888 !important;
 }
 
-.cancel-btn:hover {
+.thm-barter-window .cancel-btn:hover {
   background: rgba(255, 255, 255, 0.1) !important;
   color: #fff !important;
 }
 
 /* Лаконичный фикс для отображения валюты в ряд */
-.thm-currency-item, .balance-info, .zone-value, .currency-requirements {
+.thm-currency-item, .thm-barter-window .balance-info, .thm-barter-window .zone-value, .thm-barter-window .currency-requirements {
   display: inline-flex !important;
   flex-direction: row !important;
   align-items: center !important;

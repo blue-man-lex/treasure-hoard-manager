@@ -179,6 +179,14 @@ export class ShopManager {
   }
 
   calculateRaritySettings(specific, baseRarity) {
+    const safeBase = (baseRarity && typeof baseRarity === 'object') ? baseRarity : {
+      common: Number(specific?.rarityCommon ?? specific?.baseCommon) || 70,
+      uncommon: Number(specific?.rarityUncommon ?? specific?.baseUncommon) || 20,
+      rare: Number(specific?.rarityRare ?? specific?.baseRare) || 8,
+      veryrare: Number(specific?.rarityVeryRare ?? specific?.baseVeryRare) || 2,
+      legendary: Number(specific?.rarityLegendary ?? specific?.baseLegendary) || 0
+    };
+
     let level = 0;
 
     // Режим 1: Умная адаптивность (следуем за игроками)
@@ -196,17 +204,17 @@ export class ShopManager {
     if (level > 0) {
       const multiplier = specific.levelMultiplier || 2;
       return {
-        common: Math.max(5, (baseRarity.common || 70) - (level * multiplier)),
-        uncommon: Math.min(60, (baseRarity.uncommon || 30) + (level * multiplier * 0.4)),
-        rare: Math.min(50, (baseRarity.rare || 10) + (level * multiplier * 0.7)),
-        veryrare: level >= 5 ? Math.min(40, (baseRarity.veryrare || 0) + ((level - 4) * multiplier * 1.1)) : 0,
-        legendary: level >= 11 ? Math.min(30, (baseRarity.legendary || 0) + ((level - 10) * multiplier * 1.5)) : 0
+        common: Math.max(5, (safeBase.common ?? 70) - (level * multiplier)),
+        uncommon: Math.min(60, (safeBase.uncommon ?? 30) + (level * multiplier * 0.4)),
+        rare: Math.min(50, (safeBase.rare ?? 10) + (level * multiplier * 0.7)),
+        veryrare: level >= 5 ? Math.min(40, (safeBase.veryrare ?? 0) + ((level - 4) * multiplier * 1.1)) : 0,
+        legendary: level >= 11 ? Math.min(30, (safeBase.legendary ?? 0) + ((level - 10) * multiplier * 1.5)) : 0
       };
     }
 
     // Режим 3: Адаптивность выкл И уровень 1 — используем ручные настройки из слайдеров
-    console.log(`THM | Manual mode: using slider settings`, baseRarity);
-    return baseRarity;
+    console.log(`THM | Manual mode: using slider settings`, safeBase);
+    return safeBase;
   }
 
   /**
@@ -260,10 +268,15 @@ export class ShopManager {
       for (const item of actor.items) {
         if ((item.system?.price?.value || 0) === 0) {
           const generatedPrice = await this.mainManager.systemAdapter.generateItemPrice(item, priceMethod, settings?.specific);
-          itemUpdates.push({
+          const priceUpdate = {
             _id: item.id,
             "system.price.value": generatedPrice
-          });
+          };
+          // Цена генерируется в gp — фиксируем деноминацию, чтобы не получить x10/x100 при чужой валюте карточки
+          if (item.system?.price && typeof item.system.price === 'object') {
+            priceUpdate["system.price.denomination"] = 'gp';
+          }
+          itemUpdates.push(priceUpdate);
         }
       }
       
@@ -580,12 +593,12 @@ export class ShopManager {
     const settings = actor.token?.getFlag(CONSTANTS.MODULE_NAME, 'settings') ||
       actor.getFlag(CONSTANTS.MODULE_NAME, 'settings');
     const data = actor.token?.getFlag(CONSTANTS.MODULE_NAME, 'data') ||
-      actor.getFlag(CONSTANTS.MODULE_NAME, 'data');
+      actor.getFlag(CONSTANTS.MODULE_NAME, 'data') || {};
 
-    let currentRaritySettings = data.raritySettings;
+    let currentRaritySettings = data?.raritySettings;
 
-    if (settings?.specific?.smartAdaptive) {
-      currentRaritySettings = this.calculateRaritySettings(settings.specific, data.raritySettings);
+    if (settings?.specific?.smartAdaptive || (settings?.specific?.merchantLevel > 1)) {
+      currentRaritySettings = this.calculateRaritySettings(settings.specific, currentRaritySettings);
       await actor.setFlag(CONSTANTS.MODULE_NAME, `${CONSTANTS.FLAGS.DATA}.raritySettings`, currentRaritySettings);
     }
 
